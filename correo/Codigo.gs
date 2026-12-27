@@ -7,6 +7,7 @@
  * Así nadie puede usar esta dirección para mandar otra cosa ni a otra persona.
  */
 var BASE = 'https://firestore.googleapis.com/v1/projects/domino-caja/databases/(default)/documents/negocios/';
+var DESDE = 'thedomstudioweb@gmail.com'; // desde qué dirección salen: la cuenta del script o un alias de «Enviar como» en su Gmail
 var POR_NEGOCIO = 25;  // mails por día de cada comercio. Un Gmail común deja 100 por día en total.
 var ZONA = 'America/Argentina/Mendoza';
 var MEDIOS = {efectivo: 'Efectivo', transferencia: 'Transferencia o QR', debito: 'Tarjeta', fiado: 'Fiado'};
@@ -29,11 +30,12 @@ function mandar(p) {
   var nombre = String(neg && neg.nom || 'Tu comercio').replace(/[\r\n<>"]/g, ' ').slice(0, 60);
   var nro = ('0' + (caja && caja.num || 0)).slice(-2) + '-' + ('00000' + v.n).slice(-6);
 
+  var desde = remitente();
   reservar(p.n, p.mov);
   try {
     var html = ticket(v, nombre, nro);
     var pdf = Utilities.newBlob('<html><head><meta charset="utf-8"></head><body>' + html + '</body></html>', 'text/html', 'ticket.html').getAs('application/pdf').setName('ticket-' + nro + '.pdf');
-    MailApp.sendEmail({to: mail, subject: 'Tu ticket de ' + nombre, name: nombre + ', por DOMino Caja', body: texto(v, nombre, nro), attachments: [pdf],
+    GmailApp.sendEmail(mail, 'Tu ticket de ' + nombre, texto(v, nombre, nro), {from: desde, name: nombre + ', por DOMino Caja', attachments: [pdf],
       htmlBody: html + '<p style="font:13px sans-serif;color:#555;text-align:center">Lo pediste en el mostrador de ' + esc(nombre) + '. Si no fuiste vos, avisales ahí.</p>'});
   } catch (err) { devolver(p.n, p.mov); throw err; }
   return {ok: true};
@@ -53,6 +55,12 @@ function valor(x) {
   if ('integerValue' in x) return Number(x.integerValue);
   if ('nullValue' in x) return null;
   return x[Object.keys(x)[0]];
+}
+
+// Si falta el alias no se manda nada: así nunca sale desde otra dirección sin querer
+function remitente() {
+  if (Session.getEffectiveUser().getEmail().toLowerCase() === DESDE || GmailApp.getAliases().some(function (a) { return a.toLowerCase() === DESDE; })) return DESDE;
+  falla('remitente');
 }
 
 // Topes: por comercio y por día, y dos veces el mismo ticket
@@ -96,11 +104,11 @@ function ticket(v, nombre, nro) {
     + '<p style="text-align:center;margin:16px 0 0">' + (pie(v) ? esc(pie(v)) + '<br>' : '') + 'Documento no válido como factura<br>¡Gracias por tu compra!</p></div>';
 }
 
-// Para autorizar los permisos la primera vez: elegir esta función y tocar Ejecutar. Te manda un mail de prueba a vos.
+// Para autorizar los permisos la primera vez: elegir esta función y tocar Ejecutar. Manda un mail de prueba a DESDE.
 function probar() {
   UrlFetchApp.fetch('https://firestore.googleapis.com/', {muteHttpExceptions: true});
   var v = {fecha: Date.now(), items: [{q: 2, nom: 'Alfajor triple', precio: 1300}], total: 2600, medio: 'efectivo', pts: 2, quedan: 66};
   var html = ticket(v, 'Kiosco de prueba', '01-000001');
-  MailApp.sendEmail({to: Session.getEffectiveUser().getEmail(), subject: 'Prueba de DOMino Caja', body: texto(v, 'Kiosco de prueba', '01-000001'), htmlBody: html,
+  GmailApp.sendEmail(DESDE, 'Prueba de DOMino Caja', texto(v, 'Kiosco de prueba', '01-000001'), {from: remitente(), name: 'DOMino Caja', htmlBody: html,
     attachments: [Utilities.newBlob(html, 'text/html', 't.html').getAs('application/pdf').setName('ticket-prueba.pdf')]});
 }

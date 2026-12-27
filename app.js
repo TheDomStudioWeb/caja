@@ -673,7 +673,7 @@ function panelClub(v) {
 }
 
 /* ---------- Ticket por mail ---------- */
-const ERRORES_MAIL = {venta: 'La venta todavía no llegó a la base. Esperá unos segundos y probá de nuevo.', mail: 'Revisá el mail de este cliente.', tope: 'Ya se mandaron todos los mails de hoy. Mandalo por WhatsApp.', repetido: 'Este ticket ya se mandó dos veces.', permiso: 'Este equipo no tiene permiso para mandar mails.'};
+const ERRORES_MAIL = {venta: 'La venta todavía no llegó a la base. Esperá unos segundos y probá de nuevo.', mail: 'Revisá el mail de este cliente.', tope: 'Ya se mandaron todos los mails de hoy. Mandalo por WhatsApp.', repetido: 'Este ticket ya se mandó dos veces.', remitente: 'El envío de mails todavía no está bien configurado. Mandalo por WhatsApp.', permiso: 'Este equipo no tiene permiso para mandar mails.'};
 async function mandarMail(v) {
   const c = cli(v.cli);
   if (!c.mail) return abrir(`<form><h2>¿A qué mail?</h2><label>Mail de ${esc(c.nom)}<input name="mail" type="email" required autocomplete="off" autofocus></label><p class="sv">Queda guardado en su ficha para la próxima.</p>
