@@ -23,4 +23,4 @@ La clave `apiKey` de Firebase identifica al proyecto y es pública por diseño: 
 Con el emulador de Firestore corriendo en el puerto 8080: `npm run reglas`. Las cuentas de los pedidos: `npm run cuentas`.
 
 ## Datos de terceros
-`catalogo/`: Open Food Facts, Open Beauty Facts y Open Products Facts, licencia ODbL. Foto del acceso: Gustavo Fring, Pexels.
+`catalogo/`: Open Food Facts, Open Beauty Facts y Open Products Facts, licencia ODbL. `precios/`: Precios Claros (SEPA), CC BY 4.0; detalle en `precios/LICENCIA.txt`. Al renovar esos archivos, cambiar la fecha de `PRECIOS` en `app.js`: pasados 60 días la app deja de mostrar el precio. Foto del acceso: Gustavo Fring, Pexels.

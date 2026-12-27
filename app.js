@@ -374,7 +374,7 @@ function pintarProductos() {
   <span class="pc num">${esc(p.cod) || 'Sin código'}</span>${controlo() ? `<span class="pc num">${p.costo ? pesos(p.costo) : 'Falta'}<small>costo</small></span><span class="pc num">${p.costo && p.precio ? Math.round((1 - p.costo / p.precio) * 100) + ' %' : '–'}<small>margen</small></span>` : ''}
   <span class="der num">${pesos(p.precio)}${p.kg ? ' /kg' : ''}<small class="${stock(p) <= p.min ? 'poco' : ''}">${stock(p) <= p.min ? 'Quedan ' : ''}${cant(stock(p))} ${uni(p)}</small></span></button></li>`).join('') || `<li class="vacio" style="color:var(--sv)">${q ? 'No hay productos con esa búsqueda.' : 'Todavía no hay productos cargados.'}</li>`}</ul>`;
 }
-// Lista del catálogo: se baja entera (1 MB) recién cuando se abre
+// Lista del catálogo: se baja entera (menos de 1 MB comprimida) recién cuando se abre
 let todo = null;
 function pintarCatalogo() {
   if (!todo) {
@@ -385,11 +385,11 @@ function pintarCatalogo() {
   const l = todo.filter(x => (!rubCat || x.rub === rubCat) && q.every(w => x.bus.includes(w) || x.cod.includes(w)));
   const rubros = [...new Set(todo.map(x => x.rub).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
   $('productos').innerHTML = `<div class="cab"><h2>Productos</h2></div>${lados()}
-  <p class="sv">Son los que la caja reconoce al escanear. Tocá uno para ponerle precio y sumarlo a los tuyos.</p>
+  <p class="sv">Son los que la caja reconoce al escanear. Tocá uno para ponerle precio y sumarlo a los tuyos.${haySuper() ? ` «En el súper» es el precio en ${PRECIOS.zona} al ${PRECIOS.fecha.split('-').reverse().join('/')}, como referencia.` : ''}</p>
   <input id="filtro" type="search" placeholder="Buscar por nombre, marca o código" aria-label="Buscar en el catálogo" value="${esc(filtro)}">
   <label class="rubcat">Rubro<select id="rubcat"><option value="">Todos</option>${rubros.map(r => `<option ${r === rubCat ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select></label>
   <p class="sv num" role="status">${l.length === 1 ? '1 producto' : `${l.length.toLocaleString('es-AR')} productos`}</p>
-  <ul class="lista">${l.slice(0, hasta).map(x => { const m = mios.get(x.cod.replace(/^0+/, '')); return `<li><button class="fila" data-a="${m ? 'editar' : 'nuevo'}" data-v="${esc(m ? m.id : x.cod)}"><span><b>${esc(x.nom)}</b><span class="sv num">${[esc(x.rub), x.cod].filter(Boolean).join(', ')}</span></span><span class="der num">${m ? `${pesos(m.precio)}<small>Ya lo tenés</small>` : '<span class="mas">Agregar</span>'}</span></button></li>`; }).join('') || '<li class="vacio" style="color:var(--sv)">No está en el catálogo. Podés agregarlo a mano en «Los míos».</li>'}</ul>
+  <ul class="lista">${l.slice(0, hasta).map(x => { const m = mios.get(x.cod.replace(/^0+/, '')); return `<li><button class="fila" data-a="${m ? 'editar' : 'nuevo'}" data-v="${esc(m ? m.id : x.cod)}"><span><b>${esc(x.nom)}</b><span class="sv num">${[esc(x.rub), x.cod].filter(Boolean).join(', ')}${x.sup && haySuper() ? `<br>En el súper ${pesos(x.sup)}` : ''}</span></span><span class="der num">${m ? `${pesos(m.precio)}<small>Ya lo tenés</small>` : '<span class="mas">Agregar</span>'}</span></button></li>`; }).join('') || '<li class="vacio" style="color:var(--sv)">No está en el catálogo. Podés agregarlo a mano en «Los míos».</li>'}</ul>
   ${l.length > hasta ? '<button class="sec" data-a="masCat">Ver más</button>' : ''}<p class="sv fuente">${FUENTE}</p>`;
 }
 function editar(p, cod = '', deEscaneo) {
@@ -406,7 +406,7 @@ function editar2(p, cod = '', deEscaneo) {
   <div id="datosprod"><label>Nombre<input name="nom" required value="${esc(p.nom)}" autocomplete="off" ${sinCod.length ? '' : 'autofocus'}></label>
   <label class="fotoprod"><span id="verfoto">${foto(p) ? `<img src="${esc(foto(p))}" alt="">` : ''}</span><span class="sec">${foto(p) ? 'Cambiar foto' : 'Agregar foto'}</span><input type="file" id="fotop" accept="image/*" hidden></label>
   <div class="dos" ${verCosto ? '' : 'hidden'}><label>Costo<input name="costo" id="pcosto" inputmode="decimal" value="${campo(p.costo)}"></label><label>Recargo %<input id="precargo" inputmode="decimal" value="${p.costo && p.precio ? Math.round((p.precio / p.costo - 1) * 100) : ''}"></label></div>
-  <label>Precio de venta${p.kg ? ' por kilo' : ''}<input name="precio" id="pprecio" required inputmode="decimal" value="${campo(p.precio)}"></label>
+  <label>Precio de venta${p.kg ? ' por kilo' : ''}<input name="precio" id="pprecio" required inputmode="decimal" value="${campo(p.precio)}"></label><p class="sv num" id="delsuper" role="status"></p>
   <div class="dos"><label>Stock<input name="stock" inputmode="decimal" value="${n ? '' : campo(stock(p))}"></label><label>Avisar si quedan<input name="min" inputmode="decimal" value="${campo(p.min)}"></label></div>
   <div class="dos"><label>Rubro<input name="rub" list="rubros" value="${esc(p.rub)}"></label><datalist id="rubros">${rubros.map(r => `<option value="${esc(r)}">`).join('')}</datalist>
   <label>Se vende por<select name="kg"><option value="">Unidad</option><option value="1" ${p.kg ? 'selected' : ''}>Peso (kg)</option></select></label></div>
@@ -427,7 +427,7 @@ function editar2(p, cod = '', deEscaneo) {
     poner('prods', i, d); cerrar(); $('buscar').value = ''; buscar();
     if (deEscaneo) agregar({...d, id: i}); else avisar('Producto guardado.');
   });
-  if (n && p.cod) completar(p.cod);
+  if (p.cod) { verSuper(p.cod); if (n) completar(p.cod); }
 }
 let fotoNueva = null;
 async function achicar(f) { // cuadrada de 320 px: pesa unos pocos KB y alcanza para reconocer el producto
@@ -1001,15 +1001,27 @@ function verGastoDia() { const t = suma(leerGastos(), f => f.v), d = numero($('g
 /* ---------- Catálogo argentino ---------- */
 // 10 archivos chicos: al escanear algo nuevo se baja solo el que corresponde
 const partes = {};
-const FUENTE = 'Datos: <a href="https://world.openfoodfacts.org" target="_blank" rel="noopener">Open Food Facts</a>, Open Beauty Facts y Open Products Facts, licencia ODbL.';
-const parte = k => partes[k] ||= fetch(`catalogo/${k}.json`).then(r => { if (!r.ok) throw Error('catálogo ' + r.status); return r.json(); }).catch(e => { delete partes[k]; throw e; });
+const FUENTE = 'Datos: <a href="https://world.openfoodfacts.org" target="_blank" rel="noopener">Open Food Facts</a>, Open Beauty Facts y Open Products Facts, licencia ODbL. <a href="https://datos.produccion.gob.ar/dataset/sepa-precios" target="_blank" rel="noopener">Precios Claros (SEPA)</a>, Secretaría de Comercio de la Nación, CC BY 4.0, con nombres y rubros ordenados.';
+// Precio de referencia en supermercados: sale de precios/*.json. Al renovar esos archivos, cambiar la fecha
+const PRECIOS = {zona: 'supermercados de Mendoza', fecha: '2026-12-23', dias: 60};
+const haySuper = () => Date.now() - Date.parse(PRECIOS.fecha) < PRECIOS.dias * 864e5; // con inflación, un precio viejo confunde
+const textoSuper = v => `En ${PRECIOS.zona} está a <b>${pesos(v)}</b> <small>(${PRECIOS.fecha.split('-').reverse().slice(0, 2).join('/')})</small>`;
+const bajar = u => fetch(u).then(r => { if (!r.ok) throw Error(u + ' ' + r.status); return r.json(); });
+// Se unen al leer: [nombre, rubro, precio en el súper]. El nombre de catalogo/ manda; precios/ completa lo que falta
+const parte = k => partes[k] ||= Promise.all([bajar(`catalogo/${k}.json`), bajar(`precios/${k}.json`).catch(() => { setTimeout(() => delete partes[k]); return {}; })]).then(([a, b]) => {
+  const o = {...a}; for (const c in b) { const x = o[c]; o[c] = [x?.[0] || b[c][0], x?.[1] || b[c][1], b[c][2]]; } return o;
+}).catch(e => { delete partes[k]; throw e; });
 async function buscarCatalogo(cod) {
   if (!/^\d{8,14}$/.test(cod)) return null;
-  try { const x = (await parte(cod.slice(-2, -1)))[cod.replace(/^0+/, '')]; return x ? {nom: String(x[0]), rub: String(x[1] || '')} : null; } catch { return null; }
+  try { const x = (await parte(cod.slice(-2, -1)))[cod.replace(/^0+/, '')]; return x ? {nom: String(x[0]), rub: String(x[1] || ''), sup: +x[2] || 0} : null; } catch { return null; }
 }
 async function traerCatalogo() {
   const t = await Promise.all([...'0123456789'].map(parte)), c = new Intl.Collator('es', {ignorePunctuation: true});
-  return t.flatMap(o => Object.entries(o)).map(([cod, x]) => ({cod: cod.padStart(cod.length <= 8 ? 8 : 13, '0'), nom: String(x[0]), rub: String(x[1] || ''), bus: sinTilde(x[0])})).sort((a, b) => c.compare(a.nom, b.nom));
+  return t.flatMap(o => Object.entries(o)).map(([cod, x]) => ({cod: cod.padStart(cod.length <= 8 ? 8 : 13, '0'), nom: String(x[0]), rub: String(x[1] || ''), sup: +x[2] || 0, bus: sinTilde(x[0])})).sort((a, b) => c.compare(a.nom, b.nom));
+}
+async function verSuper(cod) {
+  const x = haySuper() && await buscarCatalogo(cod), f = $('dlg').querySelector('form'), d = $('delsuper');
+  if (x?.sup && d && f?.cod?.value.trim() === cod && !f.kg.value) d.innerHTML = textoSuper(x.sup);
 }
 async function completar(cod) { // llena solo lo que todavía está vacío
   const f = $('dlg').querySelector('form'), x = await buscarCatalogo(cod); if (!x || !f?.isConnected || f.cod?.value.trim() !== cod) return;
