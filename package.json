@@ -5,7 +5,8 @@
   "scripts": {
     "armar": "esbuild fuente/nube.js --bundle --minify --format=iife --target=es2020 --define:PRUEBA=false --legal-comments=none --outfile=nube.js",
     "armar:prueba": "esbuild fuente/nube.js --bundle --format=iife --target=es2020 --define:PRUEBA=true --outfile=/tmp/nube-prueba.js",
-    "reglas": "node pruebas/reglas.mjs"
+    "reglas": "node pruebas/reglas.mjs",
+    "cuentas": "node pruebas/compras.mjs"
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "^6.0.0",

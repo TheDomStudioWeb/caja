@@ -1,12 +1,14 @@
 // Datos compartidos entre equipos. En el enlace usa la base del artefacto; si no está, guarda solo en este navegador.
 const Almacen = {
-  datos: {prods: [], clis: [], movs: [], cajas: [], cierres: [], config: [], users: []}, compartido: false, db: null, assets: null, alCambiar() {}, alFallar() {},
+  datos: {prods: [], clis: [], movs: [], cajas: [], cierres: [], config: [], users: [], provs: [], pedidos: []}, compartido: false, db: null, assets: null, alCambiar() {}, alFallar() {},
   LOCAL: 'caja-kioscos-2',
   normal(col, d) {
     const n = v => +v || 0;
     if (col === 'movs') return {...d, fecha: n(d.fecha), n: n(d.n), total: n(d.total), con: n(d.con), items: (d.items || []).map(i => ({...i, q: n(i.q), precio: n(i.precio), costo: n(i.costo)}))};
-    if (col === 'prods') return {...d, costo: n(d.costo), precio: n(d.precio), base: n(d.base), min: n(d.min), nom: String(d.nom || ''), rub: String(d.rub || 'Varios'), cod: String(d.cod || '')};
+    if (col === 'prods') return {...d, costo: n(d.costo), precio: n(d.precio), base: n(d.base), min: n(d.min), nom: String(d.nom || ''), rub: String(d.rub || 'Varios'), cod: String(d.cod || ''), bulto: n(d.bulto)};
     if (col === 'cajas') return {...d, num: n(d.num), fondo: n(d.fondo), apertura: n(d.apertura)};
+    if (col === 'provs') return {...d, nom: String(d.nom || ''), min: n(d.min), max: n(d.max), dias: Array.isArray(d.dias) ? d.dias : []};
+    if (col === 'pedidos') return {...d, fecha: n(d.fecha), items: (d.items || []).map(i => ({...i, q: n(i.q), costo: n(i.costo)}))};
     return d;
   },
   saldos: null, nube: null, // con Firebase, stock y fiado se suman en el servidor y las ventas se bajan solo del último mes

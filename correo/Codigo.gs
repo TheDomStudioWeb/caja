@@ -1,5 +1,5 @@
 /**
- * DOMino Caja: manda el ticket por mail a un cliente registrado.
+ * DOMino Caja: manda por mail el ticket a un cliente registrado y el pedido a un proveedor.
  * Se pega en script.google.com y se implementa como aplicación web (ver correo/LEEME.md).
  *
  * El pedido trae solo la ficha de acceso del equipo y qué venta es. La venta, el cliente y el mail se leen
@@ -21,6 +21,7 @@ function doPost(e) {
 
 function mandar(p) {
   var id = /^[\w-]{1,128}$/;
+  if (p.ped) return mandarPedido(p, id);
   if (!id.test(p.n) || !id.test(p.mov) || !/^[\w.-]{20,4000}$/.test(p.ficha)) falla('permiso');
   var v = leer(p, 'movs/' + p.mov, 'venta');
   if (v.t !== 'venta' || v.anulada || !id.test(v.cli)) falla('venta');
@@ -40,6 +41,29 @@ function mandar(p) {
   } catch (err) { devolver(p.n, p.mov); throw err; }
   return {ok: true};
 }
+
+// Pedido a un proveedor. Las reglas dejan crear pedidos y leer config/compras solo a quien controla el negocio.
+function mandarPedido(p, id) {
+  if (!id.test(p.n) || !id.test(p.ped) || !/^[\w.-]{20,4000}$/.test(p.ficha)) falla('permiso');
+  var o = leer(p, 'pedidos/' + p.ped, 'pedido');
+  if (o.estado !== 'enviado' || !id.test(o.prov) || !(o.items || []).length || o.items.length > 300) falla('pedido');
+  var x = leer(p, 'provs/' + o.prov, 'mail'), C = leer(p, 'config/compras', 'responder'), neg = leer(p, 'config/negocio');
+  var bien = /^[^\s@<>",;]+@[^\s@<>",;]+\.[a-z]{2,}$/i, mail = String(x.mail || '').trim(), vuelve = String(C.mail || '').trim();
+  if (!bien.test(mail)) falla('mail');
+  if (!bien.test(vuelve)) falla('responder');
+  var nombre = limpio(neg && neg.nom || 'Un comercio', 60), nota = limpio(o.nota, 200), desde = remitente();
+  var l = o.items.map(function (i) { return [String(Number(i.q) || 0).replace('.', ',') + (i.kg ? ' kg' : ''), limpio(i.nom, 80)]; });
+  var fin = 'Para contestarle a ' + nombre + ', respondé este mail.';
+  reservar(p.n, p.ped);
+  try {
+    GmailApp.sendEmail(mail, 'Pedido de ' + nombre, ['Pedido de ' + nombre, cuando(o), ''].concat(l.map(function (f) { return f.join('  '); }), nota ? ['', nota] : [], ['', fin]).join('\n'), {from: desde, replyTo: vuelve, name: nombre + ', por DOMino Caja',
+      htmlBody: '<div style="max-width:520px;font:16px/1.5 Arial,sans-serif;color:#17201f"><h2 style="margin:0">Pedido de ' + esc(nombre) + '</h2><p style="margin:4px 0 16px">' + cuando(o) + '</p><table cellspacing="0" width="100%" style="font:16px/1.5 Arial,sans-serif">'
+        + l.map(function (f) { return '<tr><td style="padding:7px 16px 7px 0;border-bottom:1px solid #ccd5d3;white-space:nowrap;font-weight:bold">' + esc(f[0]) + '</td><td width="100%" style="padding:7px 0;border-bottom:1px solid #ccd5d3">' + esc(f[1]) + '</td></tr>'; }).join('')
+        + '</table>' + (nota ? '<p>' + esc(nota) + '</p>' : '') + '<p style="color:#555">' + esc(fin) + '</p></div>'});
+  } catch (err) { devolver(p.n, p.ped); throw err; }
+  return {ok: true};
+}
+function limpio(t, n) { return String(t === undefined || t === null ? '' : t).replace(/[\r\n<>"]/g, ' ').trim().slice(0, n); }
 
 // Lee un documento con el permiso de quien pide, nunca con el del dueño del script
 function leer(p, ruta, siFalta) {

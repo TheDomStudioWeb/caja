@@ -87,6 +87,17 @@ service cloud.firestore {
         allow get: if x in ['negocio', 'club'] && miembro();
         allow write: if manda();
       }
+      match /provs/{x} {
+        allow read: if miembro();
+        allow write: if manda();
+      }
+      // Los pedidos los manda quien controla. La caja solo puede anotar que llegó uno que estaba en camino.
+      match /pedidos/{x} {
+        allow read: if miembro();
+        allow create, delete: if manda();
+        allow update: if manda() || (miembro() && resource.data.estado == 'enviado' && request.resource.data.estado == 'recibido'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['estado', 'llego', 'recibio', 'fechaRec']));
+      }
       match /{col}/{x} {
         allow read, create, update: if col in ['prods', 'clis', 'cajas', 'saldos'] && miembro();
         allow delete: if col in ['prods', 'clis', 'cajas', 'saldos'] && manda();
