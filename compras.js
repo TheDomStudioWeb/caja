@@ -33,8 +33,8 @@ const Compras = {
     return '';
   },
   renglon: i => `${i.q.toLocaleString('es-AR', {maximumFractionDigits: 3})}${i.kg ? ' kg de' : ' x'} ${i.nom}`,
-  texto(negocio, ped) {
-    return [`*Pedido de ${negocio}*`, new Date(ped.fecha).toLocaleDateString('es-AR'), '', ...ped.items.map(this.renglon), ...(ped.nota ? ['', ped.nota] : []), '', '¿Me lo confirmás? Gracias.'].join('\n');
+  texto(negocio, ped, dir) {
+    return [`*Pedido de ${negocio}*`, new Date(ped.fecha).toLocaleDateString('es-AR'), '', ...ped.items.map(this.renglon), ...(dir ? ['', `Entregar en ${dir}`] : []), ...(ped.nota ? ['', ped.nota] : []), '', '¿Me lo confirmás? Gracias.'].join('\n');
   }
 };
 if (typeof module !== 'undefined') module.exports = Compras;
