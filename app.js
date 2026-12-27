@@ -313,6 +313,8 @@ function confirmar(f) {
 }
 
 /* ---------- Comprobante ---------- */
+// Apagado hasta tener la factura de ARCA: la venta se ve como control interno y no se imprime ni se le manda al cliente.
+const ENTREGAR = false;
 const caja = i => S.cajas.find(c => c.id === i);
 const nro = v => String(caja(v.caja)?.num || 0).padStart(2, '0') + '-' + String(v.n).padStart(6, '0');
 const renglonTxt = r => `${cant(r.q)}${r.kg ? ' kg' : ' x'} ${r.nom}`;
@@ -338,16 +340,24 @@ async function guardarArchivo(f) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 const errorArchivo = e => { if (e.code !== 'declined' && e.name !== 'AbortError') avisar(e.code === 'host_unavailable' || e.code === 'unavailable' ? 'Acá no se pueden guardar archivos. Abrí el enlace en Chrome.' : 'No se pudo guardar. Probá de nuevo.'); };
+// La venta en pantalla, para el negocio
+function detalleVenta(v, conNro) {
+  const f = (a, b, k = '') => `<li class="${k}"><span>${a}</span><b class="num">${b}</b></li>`, n = v.quedan;
+  return `<p class="sv">${[`${dia(v.fecha)} ${hora(v.fecha)}`, conNro ? 'Venta ' + nro(v) : '', v.cajero ? 'Cobró ' + esc(v.cajero) : ''].filter(Boolean).join(', ')}</p>
+  <ul class="detalle">${v.items.map(r => f(esc(renglonTxt(r)), pesos(imp(r)))).join('')}${v.canje ? f(`Clientes de la casa, ${v.canje.p} puntos`, pesos(-v.canje.d)) : ''}${f('Total', pesos(v.total), 'fin')}${f(v.con ? 'Pagó en efectivo' : 'Pago', v.con ? pesos(v.con) : MEDIOS[v.medio] || '')}${v.con > v.total ? f('Vuelto', pesos(v.con - v.total)) : ''}</ul>
+  ${v.pts || v.canje ? `<p class="sv">${v.pts ? `Sumó ${txtPuntos(v.pts)}. ` : ''}Tiene ${n}.</p>` : ''}<p class="sv">Control interno. No es un comprobante para el cliente.</p>`;
+}
 async function verTicket(v, nueva) {
   actual = v; png = pdf = null; const c = S.clis.find(x => x.id === v.cli);
   abrir(`<div class="in"><h2>${v.anulada ? 'Venta anulada' : nueva ? 'Venta cobrada' : 'Venta ' + nro(v)}</h2>
   ${nueva && v.con > v.total ? `<div class="vuelto"><span>Dale de vuelto</span><strong class="num">${pesos(v.con - v.total)}</strong></div>` : ''}
-  ${c ? `<p class="sv">${v.medio === 'fiado' ? 'Anotado a' : 'Cliente:'} ${esc(c.nom)}</p>` : ''}<div id="papel"></div>
+  ${c ? `<p class="sv">${v.medio === 'fiado' ? 'Anotado a' : 'Cliente:'} ${esc(c.nom)}</p>` : ''}${!ENTREGAR ? detalleVenta(v, nueva || v.anulada) : `<div id="papel"></div>
   <div class="botones"><button class="sec" id="bimg" data-a="mandar">Mandar imagen</button><button class="sec" data-a="imprimir">${suelta ? 'Imprimir' : 'PDF para imprimir'}</button>
   <button class="sec" data-a="copiarImagen">Copiar imagen</button><a class="sec" target="_blank" rel="noopener" href="${esc(enlaceWa(textoTicket(v), c?.tel))}">Mandar solo texto</a></div>${c && !v.anulada ? '<button class="sec" data-a="mail">Mandar por mail</button>' : ''}
-  <p class="sv" id="ayuda"></p>
+  <p class="sv" id="ayuda"></p>`}
   <div class="botones">${nueva ? '<span></span><button class="pri" data-a="otra">Nueva venta</button>'
     : `${v.anulada ? '<span></span>' : '<button class="sec" data-a="anular">Anular venta</button>'}<button class="pri" data-a="cerrar">Cerrar</button>`}</div></div>`);
+  if (!ENTREGAR) return;
   // Se preparan de antemano: el teléfono exige que compartir salga directo del toque
   const t = datosTicket(v), liso = await Ticket.dibujar(t), nom = 'ticket-' + nro(v);
   if (actual !== v || !$('papel')) return;
@@ -550,10 +560,10 @@ function anotar1(c, listo, volver = 'cerrar', escrito = '') {
   const C = club(), nuevo = C.activo && !c?.cod, [mm, dd] = (c?.cumple || '').split('-').map(Number), num = Club.tel(escrito), esTel = num.length >= 6;
   abrir(`<form><h2>${c ? 'Datos de ' + esc(c.nom) : 'Cliente nuevo'}</h2><label>Nombre<input name="nom" required maxlength="60" autocomplete="off" value="${esc(c?.nom || (esTel ? '' : escrito))}"></label>
   <label>Teléfono con característica, sin 0 ni 15<input name="tel" type="tel" inputmode="tel" ${C.activo ? 'required' : ''} autocomplete="off" value="${esc(c?.tel || (esTel ? num : ''))}"></label>
-  <label>Mail, para mandarle el ticket (opcional)<input name="mail" type="email" autocomplete="off" value="${esc(c?.mail || '')}"></label>
+  ${ENTREGAR ? `<label>Mail, para mandarle el ticket (opcional)<input name="mail" type="email" autocomplete="off" value="${esc(c?.mail || '')}"></label>` : `<input type="hidden" name="mail" value="${esc(c?.mail || '')}">`}
   ${C.activo && C.cumple ? `<div class="dos"><label>Cumpleaños (opcional)<select name="dd"><option value="">Día</option>${Array.from({length: 31}, (_, i) => `<option ${dd === i + 1 ? 'selected' : ''}>${i + 1}</option>`).join('')}</select></label><label>Mes<select name="mm"><option value="">Mes</option>${MESES.map((x, i) => `<option value="${i + 1}" ${mm === i + 1 ? 'selected' : ''}>${x}</option>`).join('')}</select></label></div>` : ''}
   ${!c && C.activo && C.invita ? '<label>¿Quién lo trajo? Código o teléfono (opcional)<input name="padrino" autocapitalize="characters" autocomplete="off"></label>' : ''}
-  ${c?.acepta ? '' : `<label class="tilde"><input type="checkbox" name="acepta" required><span>Acepta que ${esc(negocio())} guarde estos datos ${C.activo ? 'para sus puntos y sus tickets' : 'para su cuenta y sus tickets'}</span></label>`}
+  ${c?.acepta ? '' : `<label class="tilde"><input type="checkbox" name="acepta" required><span>Acepta que ${esc(negocio())} guarde estos datos ${C.activo ? 'para sus puntos' : 'para su cuenta'}${ENTREGAR ? ' y sus tickets' : ''}</span></label>`}
   <div class="botones"><button type="button" class="sec" data-a="${volver}">Cancelar</button><button class="pri">Guardar</button></div></form>`,
   f => {
     const nom = f.nom.trim(), tel = Club.tel(f.tel), mail = f.mail.trim(), hoyAlta = hoy(); let padrino = c?.padrino || '';
@@ -858,7 +868,7 @@ function verLogo(l) { $('verlogo').innerHTML = l ? `<img src="${esc(l.src)}" alt
 function abrirNegocio() {
   const n = datosNeg(); logoNuevo = n.logo || null;
   abrir(`<form id="fnegocio"><h2 tabindex="-1" autofocus>Datos de tu negocio</h2>
-  <p class="sv">El logo, el nombre, la dirección y el teléfono salen en el ticket y en los pedidos a proveedores.</p>
+  <p class="sv">El logo, el nombre, la dirección y el teléfono salen en ${ENTREGAR ? 'el ticket y en ' : ''}los pedidos a proveedores.</p>
   <div class="logo"><div id="verlogo"></div><label class="sec"><span id="elegirlogo"></span><input type="file" id="flogo" accept="image/*" hidden></label><button type="button" class="sec" id="sinlogo" data-a="sinLogo">Quitar</button></div>
   <label>Nombre<input name="nom" required maxlength="60" autocomplete="off" value="${esc(negocio())}"></label>
   <label>Dirección<input name="dir" maxlength="80" autocomplete="off" value="${esc(n.dir || '')}"></label>
@@ -1122,7 +1132,7 @@ function pintarInicio() {
     <button class="pri" data-a="crear">Empezar con mi negocio</button><button class="sec" data-a="probar">Seguir con los usuarios de prueba</button><p class="chico">30 días gratis, sin tarjeta.</p>`;
   else if (NUBE?.rol !== 'caja' && (!us.some(x => x.rol === 'control') || (paso === 'crear' && deMuestra))) h = paso !== 'crear' ? `<h2>La caja que te dice cuánto ganaste</h2><p>Escaneá con el celular, cobrá y mirá todo desde otro equipo.</p>
     <button class="pri" data-a="crear">Empezar con mi negocio</button>${NUBE ? `<button class="sec" data-a="dejar">Usar otra cuenta de Google</button><p class="chico">Entraste con ${esc(NUBE.cuenta)}.</p>` : `<button class="sec" data-a="probar">${S.prods.length ? 'Usar cuatro usuarios de prueba' : 'Mirarla con datos de ejemplo'}</button>`}<p class="chico">30 días gratis, sin tarjeta.</p>`
-    : `<form id="fcrear"><h2>Tu negocio</h2><label>Nombre, sale en el ticket<input name="negocio" required value="${esc(S.config.some(c => c.id === 'negocio') ? negocio() : '')}" autocomplete="off"></label>
+    : `<form id="fcrear"><h2>Tu negocio</h2><label>Nombre del negocio<input name="negocio" required value="${esc(S.config.some(c => c.id === 'negocio') ? negocio() : '')}" autocomplete="off"></label>
     <h3>Quien controla</h3><div class="par"><label>Nombre<input name="n0" required autocomplete="off"></label><label>Clave${campoClave('c0', 'required placeholder="4 números"')}</label></div>
     <h3>Cajeros</h3>${[1, 2, 3].map(i => `<div class="par"><label>Cajero ${i}<input name="n${i}" autocomplete="off"></label><label>Clave${campoClave('c' + i, 'placeholder="4 números"')}</label></div>`).join('')}
     <p class="chico">Podés sumar o cambiar cajeros después.</p><div class="botones"><button type="button" class="sec" data-a="volver">Volver</button><button class="pri">Crear</button></div></form>`;
