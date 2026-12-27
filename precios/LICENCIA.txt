@@ -1,0 +1,4 @@
+Datos: Precios Claros, base SEPA, Secretaría de Comercio de la Nación (https://datos.produccion.gob.ar/dataset/sepa-precios), procesados el 23/12/2026.
+Licencia: Creative Commons Atribución 4.0. https://creativecommons.org/licenses/by/4.0/deed.es
+Obtenidos por medio de una copia de terceros: https://github.com/leocuentaderespaldo-007/sepa-precios-datos
+Cambios: selección de productos, nombres y rubros ordenados. El precio es el de lista en supermercados de Mendoza, redondeado, y se sacaron los que parecían mal cargados. Es solo una referencia.
