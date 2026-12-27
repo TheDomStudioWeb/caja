@@ -7,6 +7,8 @@ Desarrollado por The DOM Studio Web · WhatsApp 261-3431216 · thedomstudioweb@g
 ## Cómo está armada
 - Página estática para GitHub Pages. No hay que compilar nada para publicarla, salvo si cambia `fuente/nube.js`.
 - `app.js`: pantallas. `almacen.js`: datos. `ticket.js`: comprobante. `lector.js` y `lector-datos.js`: lector de códigos (zxing-wasm, licencia MIT).
+- `club.js`: puntos de «Clientes de la casa». `pase.html`: la tarjeta que recibe el cliente por WhatsApp.
+- `correo/`: Apps Script que manda tickets por mail. Su dirección va en `correo.js`.
 - `fuente/nube.js`: conexión con Firebase. Se compila a `nube.js` con `npm install` y `npm run armar`.
 - `firestore.rules`: reglas de la base. Se pegan en Firebase, Firestore, Reglas. **Sin ellas la app no puede leer ni guardar.**
 - `sw.js`: permite abrirla sin internet. Si se agregan o sacan archivos, cambiar el número de `CACHE`.

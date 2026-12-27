@@ -51,8 +51,9 @@ function ejemplo() {
   };
   v(214, 'efectivo', [['p5', 2], ['p2', 1]]); v(171, 'transferencia', [['p8', 1], ['p9', 1], ['s1', .5]], '', 1); v(126, 'efectivo', [['p0', 2], ['p4', 1]]);
   v(82, 'fiado', [['p11', 2], ['s2', .2]], 'c1'); v(47, 'debito', [['p1', 1], ['p3', 4]], '', 1); v(15, 'efectivo', [['p5', 3], ['s4', 5]]);
-  l.push(['clis', 'c1', {nom: 'Marta, 3.º B', tel: '', ini: 8400}], ['clis', 'c2', {nom: 'Taller de la esquina', tel: '', ini: 15200}],
-    ['config', 'gastos', {...GASTOS_EJEMPLO}],
+  l.push(['clis', 'c1', {nom: 'Marta, 3.º B', tel: '', ini: 8400, cod: 'MAR482', acepta: ya, alta: ya}], ['clis', 'c3', {nom: 'Raúl', tel: '', ini: 0, cod: 'RAU175', padrino: 'c1', acepta: ya, alta: ya}], ['clis', 'c2', {nom: 'Taller de la esquina', tel: '', ini: 15200}],
+    ['movs', 'e90', {t: 'puntos', fecha: ya, total: 0, items: [], cli: 'c1', pts: 64, por: 'De ejemplo'}], ['movs', 'e91', {t: 'puntos', fecha: ya, total: 0, items: [], cli: 'c3', pts: 12, por: 'De ejemplo'}],
+    ['config', 'gastos', {...GASTOS_EJEMPLO}], ['config', 'club', {...Club.BASE, premios: [{id: 'p5', p: 65}]}],
     ['cajas', 'ej', {num: 2, nom: 'Caja 2 (ejemplo)', cajero: 'Caro', fondo: 20000, apertura: ya - 240 * escala * 6e4}],
     ['cajas', 'ej3', {num: 3, nom: 'Caja 3 (ejemplo)', cajero: 'Nico', fondo: 15000, apertura: ya - 200 * escala * 6e4}]);
   return l;
@@ -270,37 +271,42 @@ function cobrar() {
     return avisar(n === 1 ? 'Stock actualizado en 1 producto.' : `Stock actualizado en ${n} productos.`);
   }
   if (vencida()) return avisarVencida();
-  pago = {medio: 'efectivo', con: 0, cli: '', tel: ''}; pintarCobro();
+  pago = {medio: 'efectivo', con: 0, cli: '', socio: '', canje: ''}; pintarCobro();
 }
 function pintarCobro() {
-  const t = total(L.venta), b = [...new Set([1000, 2000, 10000, 20000].map(x => Math.ceil(t / x) * x))].filter(x => x > t).slice(0, 4);
+  const t = aPagar(), so = socio(), b = [...new Set([1000, 2000, 10000, 20000].map(x => Math.ceil(t / x) * x))].filter(x => x > t).slice(0, 4);
   const detalle = pago.medio === 'efectivo' ? `<div><p class="sv" style="margin-bottom:6px">¿Con cuánto paga?</p><div class="billetes">
       <button type="button" data-a="con" data-v="${t}" aria-pressed="${pago.con === t}">Justo</button>${b.map(x => `<button type="button" class="num" data-a="con" data-v="${x}" aria-pressed="${pago.con === x}">${pesos(x)}</button>`).join('')}</div></div>
       <label>Otro monto<input id="con" name="con" inputmode="numeric" value="${pago.con || ''}"></label>
       <div class="vuelto"><span id="vtxt">Vuelto</span><strong class="num" id="vuelto"></strong></div>`
+    : pago.medio === 'fiado' && so ? `<p>Se lo anotás a <b>${esc(so.nom)}</b>, que hoy debe ${pesos(debe(so))}.</p>`
     : pago.medio === 'fiado' ? `<label>¿A quién se lo anotás?<select id="cli" name="cli"><option value="">Elegí un cliente</option>${S.clis.map(c => `<option value="${esc(c.id)}" ${pago.cli === c.id ? 'selected' : ''}>${esc(c.nom)} (debe ${pesos(debe(c))})</option>`).join('')}<option value="+" ${pago.cli === '+' ? 'selected' : ''}>Cliente nuevo</option></select></label>
       ${pago.cli === '+' ? '<label>Nombre<input name="nom" required autocomplete="off"></label>' : ''}`
     : `<p class="sv">${pago.medio === 'debito' ? 'Cobrá con tu posnet y confirmá acá.' : 'Fijate que el pago haya entrado en tu cuenta antes de confirmar.'}</p>`;
-  abrir(`<form data-f="cobro"><div class="ent" style="align-items:baseline"><h2>Cobrar</h2><span class="grande num">${pesos(t)}</span></div>
+  abrir(`<form data-f="cobro"><div class="ent" style="align-items:baseline"><h2>Cobrar</h2><span class="grande num">${pesos(t)}</span></div>${pintarSocio()}
   <div class="medios">${Object.entries(MEDIOS).map(([k, n]) => `<button type="button" data-a="medio" data-v="${k}" aria-pressed="${pago.medio === k}">${n}</button>`).join('')}</div>${detalle}
   <div class="botones"><button type="button" class="sec" data-a="cerrar">Volver</button><button class="pri">Confirmar venta</button></div></form>`, confirmar);
   if (pago.medio === 'efectivo') calcularVuelto();
 }
 function calcularVuelto() {
-  const d = pago.con - total(L.venta);
+  const d = pago.con - aPagar();
   $('vtxt').textContent = pago.con && d < 0 ? 'Falta' : 'Vuelto'; $('vuelto').textContent = pesos(pago.con ? Math.abs(d) : 0);
 }
 function confirmar(f) {
-  const t = total(L.venta); let cli = '';
+  const t = aPagar(), so = socio(), can = canjeElegido(), C = club(); let cli = so?.id || '';
   if (pago.medio === 'efectivo' && pago.con && pago.con < t) return avisar('Lo que paga no alcanza para el total.');
-  if (pago.medio === 'fiado') {
+  if (pago.medio === 'fiado' && !so) {
     if (!f.cli) return avisar('Elegí a quién se lo anotás.');
     cli = f.cli;
     if (cli === '+') { if (!f.nom.trim()) return avisar('Poné el nombre del cliente.'); cli = id('c'); poner('clis', cli, {nom: f.nom.trim(), tel: '', ini: 0}); }
   }
   const c = miCaja(), n = 1 + Math.max(0, ...S.movs.filter(m => m.caja === L.caja && m.t === 'venta').map(m => m.n));
   const v = {id: id('v'), t: 'venta', n, fecha: Date.now(), items: L.venta.map(({k, ...r}) => r), total: t, medio: pago.medio, cli, con: pago.medio === 'efectivo' ? pago.con : 0, caja: L.caja, cajero: c?.cajero || ''};
-  poner('movs', v.id, v); L.venta = []; guardar(); pintarVenta(); pitido(true); verTicket(v, true);
+  if (so && C.activo) {
+    v.pts = Club.porCompra(C, renglonesClub(), t, pago.medio, so.cumple); if (can) v.canje = {p: can.p, d: can.d, nom: can.nom};
+    v.quedan = puntos(so).puntos + v.pts - (can?.p || 0);
+  }
+  poner('movs', v.id, v); if (so) trasVenta(v, so); L.venta = []; guardar(); pintarVenta(); pitido(true); verTicket(v, true);
 }
 
 /* ---------- Comprobante ---------- */
@@ -308,8 +314,8 @@ const caja = i => S.cajas.find(c => c.id === i);
 const nro = v => String(caja(v.caja)?.num || 0).padStart(2, '0') + '-' + String(v.n).padStart(6, '0');
 const renglonTxt = r => `${cant(r.q)}${r.kg ? ' kg' : ' x'} ${r.nom}`;
 const datosTicket = v => ({negocio: negocio(), cabeza: [`${dia(v.fecha)} ${hora(v.fecha)}`, `N.º ${nro(v)}`, ...(v.cajero ? [`Te atendió ${v.cajero}`] : [])],
-  filas: v.items.map(r => [renglonTxt(r), pesos(imp(r))]), total: pesos(v.total),
-  pie: [[MEDIOS[v.medio] || '', v.con ? pesos(v.con) : ''], ...(v.con > v.total ? [['Vuelto', pesos(v.con - v.total)]] : [])], cierre: ['Documento no válido como factura', '¡Gracias por tu compra!']});
+  filas: [...v.items.map(r => [renglonTxt(r), pesos(imp(r))]), ...(v.canje ? [[`Clientes de la casa, ${v.canje.p} puntos`, pesos(-v.canje.d)]] : [])], total: pesos(v.total),
+  pie: [[MEDIOS[v.medio] || '', v.con ? pesos(v.con) : ''], ...(v.con > v.total ? [['Vuelto', pesos(v.con - v.total)]] : [])], cierre: [...(v.pts || v.canje ? [`${v.pts ? `Sumaste ${v.pts} ${v.pts === 1 ? 'punto' : 'puntos'}. ` : ''}Tenés ${v.quedan}.`] : []), 'Documento no válido como factura', '¡Gracias por tu compra!']});
 function textoTicket(v) {
   const t = datosTicket(v);
   return [`*${t.negocio}*`, ...t.cabeza, '', ...t.filas.map(f => f.join(': ')), '', `*Total: ${t.total}*`, `Pago: ${MEDIOS[v.medio]}`, '', ...t.cierre].join('\n');
@@ -333,9 +339,9 @@ async function verTicket(v, nueva) {
   actual = v; png = pdf = null; const c = S.clis.find(x => x.id === v.cli);
   abrir(`<div class="in"><h2>${v.anulada ? 'Venta anulada' : nueva ? 'Venta cobrada' : 'Venta ' + nro(v)}</h2>
   ${nueva && v.con > v.total ? `<div class="vuelto"><span>Dale de vuelto</span><strong class="num">${pesos(v.con - v.total)}</strong></div>` : ''}
-  ${c ? `<p class="sv">Anotado a ${esc(c.nom)}</p>` : ''}<div id="papel"></div>
+  ${c ? `<p class="sv">${v.medio === 'fiado' ? 'Anotado a' : 'Cliente:'} ${esc(c.nom)}</p>` : ''}<div id="papel"></div>
   <div class="botones"><button class="sec" id="bimg" data-a="mandar">Mandar imagen</button><button class="sec" data-a="imprimir">${suelta ? 'Imprimir' : 'PDF para imprimir'}</button>
-  <button class="sec" data-a="copiarImagen">Copiar imagen</button><a class="sec" target="_blank" rel="noopener" href="${esc(enlaceWa(textoTicket(v), c?.tel))}">Mandar solo texto</a></div>
+  <button class="sec" data-a="copiarImagen">Copiar imagen</button><a class="sec" target="_blank" rel="noopener" href="${esc(enlaceWa(textoTicket(v), c?.tel))}">Mandar solo texto</a></div>${c && !v.anulada ? '<button class="sec" data-a="mail">Mandar por mail</button>' : ''}
   <p class="sv" id="ayuda"></p>
   <div class="botones">${nueva ? '<span></span><button class="pri" data-a="otra">Nueva venta</button>'
     : `${v.anulada ? '<span></span>' : '<button class="sec" data-a="anular">Anular venta</button>'}<button class="pri" data-a="cerrar">Cerrar</button>`}</div></div>`);
@@ -492,25 +498,216 @@ function verMasivo() {
     <ul class="lista">${r.lista.slice(0, 4).map(d => `<li class="ent num" style="padding:7px 0"><span>${esc(d.nom)}</span><b>${pesos(d.precio)}</b></li>`).join('')}</ul>${r.lista.length > 4 ? `<p class="sv">y ${r.lista.length - 4} más</p>` : ''}`;
 }
 
-/* ---------- Fiado ---------- */
+/* ---------- Clientes: fiado y «Clientes de la casa» ---------- */
+const club = () => ({...Club.BASE, activo: false, ...S.config.find(c => c.id === 'club')});
+const cli = i => S.clis.find(c => c.id === i);
+const primerNombre = c => c.nom.split(/[\s,]/)[0];
+const esSocio = c => club().activo && !!c?.cod;
+function puntos(c) {
+  let x = Almacen.saldos?.puntos[c.id];
+  if (!Almacen.saldos) { x = {g: {}, u: {}}; for (const m of S.movs) { const e = m.cli === c.id && Club.efecto(m); if (e) for (const k of ['g', 'u']) x[k][e.k] = (x[k][e.k] || 0) + e[k]; } }
+  return Club.cuenta(x, club().vence);
+}
+const txtPuntos = n => `${n.toLocaleString('es-AR')} ${n === 1 ? 'punto' : 'puntos'}`;
+const premios = () => club().premios.map(x => ({...x, nom: prod(x.id)?.nom})).filter(x => x.nom);
+
+// Al cobrar
+const socio = () => cli(pago.socio);
+const renglonesClub = () => L.venta.map(r => ({rub: prod(r.id)?.rub || 'Otro importe', imp: imp(r)}));
+function canjes() {
+  const c = socio(), C = club(); if (!esSocio(c)) return [];
+  const p = puntos(c).puntos, t = total(L.venta), n = Math.min(Math.floor(p / C.canje), Math.floor(t / C.vale));
+  return [...(n > 0 ? [{k: 'v1', p: C.canje, d: C.vale, nom: `${pesos(C.vale)} menos`}] : []), ...(n > 1 ? [{k: 'vn', p: C.canje * n, d: C.vale * n, nom: `${pesos(C.vale * n)} menos`}] : []),
+    ...premios().filter(x => p >= x.p && L.venta.some(r => r.id === x.id && !r.kg)).map(x => ({k: 'p' + x.id, p: x.p, d: L.venta.find(r => r.id === x.id).precio, nom: `${x.nom} de regalo`}))];
+}
+const canjeElegido = () => canjes().find(x => x.k === pago.canje);
+const aPagar = () => total(L.venta) - (canjeElegido()?.d || 0);
+function pintarSocio() {
+  const c = socio(), C = club();
+  if (!c) return `<button type="button" class="sec" data-a="socio">${C.activo ? 'Sumarle puntos a un cliente' : 'Elegir cliente'}</button>`;
+  const gana = esSocio(c) ? Club.porCompra(C, renglonesClub(), aPagar(), pago.medio, c.cumple) : 0, l = canjes();
+  return `<div class="panel socio"><div class="ent"><span><b>${esc(c.nom)}</b><span class="sv" style="display:block">${esSocio(c) ? `Tiene ${txtPuntos(puntos(c).puntos)}${gana ? ` y suma ${gana}` : pago.medio === 'fiado' && !C.fiado ? '. Lo fiado no suma' : ''}` : C.activo ? 'No está anotado para sumar puntos' : 'Cliente de esta venta'}</span></span><button type="button" data-a="sinSocio" aria-label="Quitar a ${esc(c.nom)}">×</button></div>
+  ${C.activo && !c.cod ? '<button type="button" class="sec" data-a="anotarSocio">Anotarlo</button>' : ''}
+  ${l.length ? `<div class="billetes">${l.map(x => `<button type="button" data-a="canje" data-v="${esc(x.k)}" aria-pressed="${pago.canje === x.k}">${esc(x.nom)}<small>usa ${x.p} puntos</small></button>`).join('')}</div>` : ''}</div>`;
+}
+const buscarCli = q => { q = sinTilde(q.trim()); const n = Club.tel(q); return S.clis.filter(c => !q || sinTilde(c.nom).includes(q) || (c.cod || '').toLowerCase() === q || (n.length > 3 && Club.tel(c.tel).includes(n))).sort((a, b) => a.nom.localeCompare(b.nom, 'es')); };
+const listaSocios = q => buscarCli(q).slice(0, 7).map(c => `<button type="button" class="fila" data-a="esSocio" data-v="${esc(c.id)}"><span><b>${esc(c.nom)}</b></span><span class="der num">${esSocio(c) ? txtPuntos(puntos(c).puntos) : ''}</span></button>`).join('') || '<p class="sv">No está. Anotalo como cliente nuevo.</p>';
+function elegirSocio() {
+  abrir(`<div class="in"><h2>¿Quién compra?</h2><label>Teléfono, nombre o código<input id="bsocio" type="search" autocomplete="off" autofocus></label><div id="lsocio">${listaSocios('')}</div>
+  <div class="botones"><button class="sec" data-a="volverCobro">Volver</button><button class="pri" data-a="anotarSocio">Cliente nuevo</button></div></div>`);
+}
+
+// Alta y cambios. «listo» recibe el cliente guardado.
+const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+const mailBien = m => /^[^\s@<>",;]+@[^\s@<>",;]+\.[a-z]{2,}$/i.test(m) && m.length < 120;
+function anotar1(c, listo, volver = 'cerrar', escrito = '') {
+  const C = club(), nuevo = C.activo && !c?.cod, [mm, dd] = (c?.cumple || '').split('-').map(Number), num = Club.tel(escrito), esTel = num.length >= 6;
+  abrir(`<form><h2>${c ? 'Datos de ' + esc(c.nom) : 'Cliente nuevo'}</h2><label>Nombre<input name="nom" required maxlength="60" autocomplete="off" value="${esc(c?.nom || (esTel ? '' : escrito))}"></label>
+  <label>Teléfono con característica, sin 0 ni 15<input name="tel" type="tel" inputmode="tel" ${C.activo ? 'required' : ''} autocomplete="off" value="${esc(c?.tel || (esTel ? num : ''))}"></label>
+  <label>Mail, para mandarle el ticket (opcional)<input name="mail" type="email" autocomplete="off" value="${esc(c?.mail || '')}"></label>
+  ${C.activo && C.cumple ? `<div class="dos"><label>Cumpleaños (opcional)<select name="dd"><option value="">Día</option>${Array.from({length: 31}, (_, i) => `<option ${dd === i + 1 ? 'selected' : ''}>${i + 1}</option>`).join('')}</select></label><label>Mes<select name="mm"><option value="">Mes</option>${MESES.map((x, i) => `<option value="${i + 1}" ${mm === i + 1 ? 'selected' : ''}>${x}</option>`).join('')}</select></label></div>` : ''}
+  ${!c && C.activo && C.invita ? '<label>¿Quién lo trajo? Código o teléfono (opcional)<input name="padrino" autocapitalize="characters" autocomplete="off"></label>' : ''}
+  ${c?.acepta ? '' : `<label class="tilde"><input type="checkbox" name="acepta" required><span>Acepta que ${esc(negocio())} guarde estos datos ${C.activo ? 'para sus puntos y sus tickets' : 'para su cuenta y sus tickets'}</span></label>`}
+  <div class="botones"><button type="button" class="sec" data-a="${volver}">Cancelar</button><button class="pri">Guardar</button></div></form>`,
+  f => {
+    const nom = f.nom.trim(), tel = Club.tel(f.tel), mail = f.mail.trim(), hoyAlta = hoy(); let padrino = c?.padrino || '';
+    if (!nom) return avisar('Poné el nombre.');
+    if ((C.activo || tel) && tel.length !== 10) return avisar('El teléfono lleva 10 números: característica y número, sin 0 ni 15.');
+    const otro = tel && S.clis.find(x => x.id !== c?.id && Club.tel(x.tel) === tel); if (otro) return avisar(`Ese teléfono ya es de ${otro.nom}.`);
+    if (mail && !mailBien(mail)) return avisar('Revisá el mail.');
+    if (!f.dd !== !f.mm || (f.dd && +f.dd > new Date(2024, +f.mm, 0).getDate())) return avisar('Revisá el día y el mes del cumpleaños.');
+    if (f.padrino?.trim()) {
+      const q = f.padrino.trim(), p = S.clis.find(x => x.cod && (x.cod === q.toUpperCase() || (Club.tel(q).length === 10 && Club.tel(x.tel) === Club.tel(q))));
+      if (Club.tel(q) === tel) return avisar('Nadie puede traerse a sí mismo.');
+      if (!p) return avisar('No encontré a quien lo trajo. Revisá el código o dejalo vacío.');
+      if (S.clis.filter(x => x.padrino === p.id && x.alta >= hoyAlta).length >= Club.TOPE) return avisar(`${p.nom} ya trajo a ${Club.TOPE} personas hoy. Es el máximo por día.`);
+      padrino = p.id;
+    }
+    const {id: _, ...antes} = c || {ini: 0}, d = {...antes, nom, tel, mail, padrino, acepta: antes.acepta || Date.now(), alta: antes.alta || Date.now()};
+    if (C.activo && C.cumple) d.cumple = f.dd ? f.mm.padStart(2, '0') + '-' + f.dd.padStart(2, '0') : '';
+    if (nuevo) { const l = (sinTilde(nom).replace(/[^a-z]/g, '') + 'cli').slice(0, 3).toUpperCase(); do d.cod = l + Math.floor(100 + Math.random() * 900); while (S.clis.some(x => x.cod === d.cod)); }
+    const i = c?.id || id('c'); poner('clis', i, d); renovar(i, padrino); esperarCli(i, d.nom).then(() => listo(i));
+  });
+}
+const esperarCli = async (i, nom) => { for (let k = 0; cli(i)?.nom !== nom && k < 60; k++) await new Promise(r => setTimeout(r, 50)); };
+
+// Después de cobrar: regalo de cumpleaños y puntos por haber traído a alguien. Con el código fijo, dos cajas a la vez no lo dan dos veces.
+const hoyTxt = f => { const d = new Date(f); return Club.mes(d) + '-' + String(d.getDate()).padStart(2, '0'); };
+const darPuntos = (i, c, pts, por, de) => ['movs', i, {t: 'puntos', fecha: Date.now(), total: 0, items: [], cli: c, pts, por, de}];
+function trasVenta(v, c) {
+  const C = club(), l = []; if (!v.pts) return renovar(c.id);
+  if (C.cumple && C.regalo && c.cumple === Club.diaMes(v.fecha)) { const i = `cum-${c.id}-${new Date(v.fecha).getFullYear()}`; if (!S.movs.some(m => m.id === i)) l.push(darPuntos(i, c.id, C.regalo, 'Por tu cumpleaños', v.id)); }
+  if (C.invita && c.padrino && !c.trajo && cli(c.padrino)) {
+    const h = hoyTxt(v.fecha), dias = [...new Set([...(c.dias || []), h])], ya = dias.length >= Club.COMPRAS;
+    if (ya) { let i = `ref-${c.id}-${h}`; while (S.movs.some(m => m.id === i + '-a')) i += 'x'; l.push(darPuntos(i + '-a', c.padrino, C.invita, `Por traer a ${primerNombre(c)}`, v.id), darPuntos(i + '-b', c.id, C.invita, 'Por venir de parte de alguien', v.id)); }
+    if (ya || dias.length !== c.dias?.length) { const {id: i, ...d} = c; poner('clis', i, {...d, dias, ...(ya ? {trajo: v.fecha} : {})}); }
+  }
+  if (l.length) Almacen.varios(l);
+  renovar(c.id, c.padrino);
+}
+function anularVenta(x) {
+  poner('movs', x.id, {...x, anulada: true});
+  const c = x.cli && cli(x.cli); if (!c) return;
+  const de = S.movs.filter(m => m.de === x.id && !m.anulada), h = hoyTxt(x.fecha);
+  if (de.length) Almacen.varios(de.map(m => ['movs', m.id, {...m, anulada: true}]));
+  const suyo = de.some(m => m.id.startsWith('ref-')), otra = S.movs.some(m => m.t === 'venta' && m.id !== x.id && !m.anulada && m.cli === c.id && m.pts && hoyTxt(m.fecha) === h);
+  if ((suyo || !c.trajo) && c.dias?.includes(h) && !otra) { const {id: i, trajo, ...d} = c; poner('clis', i, {...d, dias: c.dias.filter(y => y !== h)}); }
+  renovar(c.id, c.padrino);
+}
+
+// Tarjeta del cliente
+const datosTarjeta = c => { const p = puntos(c), {sin, premios: _, id: __, ...C} = club(); return {neg: negocio(), nom: primerNombre(c), cod: c.cod, p: p.puntos, vencen: p.vencen, C: {...C, sin}, premios: premios().map(x => ({nom: x.nom, p: x.p})), trajo: S.clis.filter(x => x.padrino === c.id).slice(-12).map(x => ({nom: primerNombre(x), ok: !!x.trajo}))}; };
+// La tarjeta que ya se mandó se actualiza sola
+function renovar(...l) { if (NUBE) setTimeout(() => { const p = [...new Set(l)].map(cli).filter(c => c?.pase && esSocio(c)); if (NUBE.negocio && p.length) NUBE.pases(p.map(c => [c.pase, datosTarjeta(c)])); }, 1500); }
+const renovarTodas = () => renovar(...S.clis.filter(c => c.pase).map(c => c.id));
+function mandarTarjeta(c) {
+  let u = '';
+  if (NUBE) {
+    const pase = c.pase || Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, '0')).join('');
+    NUBE.pases([[pase, datosTarjeta(c)]]); if (!c.pase) { const {id: i, ...d} = c; poner('clis', i, {...d, pase}); }
+    u = `${location.origin}${location.pathname.replace(/[^/]*$/, '')}pase.html?p=${pase}`;
+  }
+  const C = club(), t = `Hola ${primerNombre(c)}, ya sos cliente de la casa en ${negocio()}. Tenés ${txtPuntos(puntos(c).puntos)}.${u ? ` Tu tarjeta: ${u}` : ''}${C.invita ? ` Si traés a alguien, que diga tu código: ${c.cod}.` : ''}`;
+  window.open(enlaceWa(t, c.tel), '_blank', 'noopener');
+}
+
+const listaClientes = q => buscarCli(q).map(c => ({c, d: debe(c)})).sort((a, b) => b.d - a.d).slice(0, 80).map(({c, d}) => `<li><button class="fila" data-a="cliente" data-v="${esc(c.id)}"><span><b>${esc(c.nom)}</b><span class="sv">${esSocio(c) ? txtPuntos(puntos(c).puntos) : club().activo ? 'Sin anotar en Clientes de la casa' : c.tel ? esc(c.tel) : 'Sin teléfono'}</span></span><span class="der num">${d > 0 ? pesos(d) + '<small>debe</small>' : ''}</span></button></li>`).join('') || '<li class="vacio" style="color:var(--sv)">No hay clientes con ese nombre o teléfono.</li>';
 function pintarFiado() {
-  const l = S.clis.map(c => ({c, d: debe(c)})).sort((a, b) => b.d - a.d), t = l.reduce((s, x) => s + Math.max(0, x.d), 0);
-  $('fiado').innerHTML = `<div><h2>Fiado</h2><p class="sv">Te deben en total</p><p class="grande num">${pesos(t)}</p></div>
-  <ul class="lista">${l.map(({c, d}) => `<li><button class="fila" data-a="cliente" data-v="${esc(c.id)}"><span><b>${esc(c.nom)}</b><span class="sv">${d > 0 ? 'Tocá para cobrar o avisar' : 'Está al día'}</span></span><span class="der num">${pesos(d)}</span></button></li>`).join('')}</ul>
-  <p class="sv">Para anotar un fiado, cobrá la venta y elegí «Fiado».</p>`;
+  const t = suma(S.clis, c => Math.max(0, debe(c))), C = club();
+  $('fiado').innerHTML = `<div><h2>Clientes</h2><p class="sv">Te deben en total</p><p class="grande num">${pesos(t)}</p></div>
+  <div class="panel"><b>Clientes de la casa</b><p class="sv">${C.activo ? `${(n => n === 1 ? '1 anotado' : n + ' anotados')(S.clis.filter(esSocio).length)}. ${C.canje} puntos valen ${pesos(C.vale)}.` : 'Puntos por comprar y por traer a alguien, para que vuelvan.'}</p>${controlo() ? `<button class="sec" data-a="club">${C.activo ? 'Cambiar las reglas' : 'Activarlo'}</button>` : ''}</div>
+  <div class="ancho barracli">${S.clis.length > 5 ? '<input id="bcli" type="search" placeholder="Buscar por nombre o teléfono" aria-label="Buscar cliente" autocomplete="off">' : ''}<button class="pri" data-a="clienteNuevo">Cliente nuevo</button></div>
+  <ul class="lista" id="lcli">${S.clis.length ? listaClientes('') : '<li class="vacio" style="color:var(--sv)">Todavía no hay clientes.</li>'}</ul>`;
 }
 function cliente(c) {
-  const d = debe(c), m = S.movs.filter(x => x.cli === c.id && !x.anulada).slice(-6).reverse();
-  abrir(`<form data-f="cli"><div class="ent" style="align-items:baseline"><h2>${esc(c.nom)}</h2><span class="grande num">${pesos(d)}</span></div>
-  ${m.length ? `<ul class="lista">${m.map(x => `<li class="ent num" style="padding:9px 0"><span>${dia(x.fecha)}, ${x.t === 'cobro' ? 'pagó' : 'se llevó'}</span><b>${x.t === 'cobro' ? '-' : ''}${pesos(x.total)}</b></li>`).join('')}</ul>` : ''}
+  const d = debe(c), C = club(), s = esSocio(c), p = s && puntos(c), m = S.movs.filter(x => x.cli === c.id && !x.anulada && x.t !== 'ingreso').sort((a, b) => b.fecha - a.fecha).slice(0, 6);
+  const pts = x => { const n = (+x.pts || 0) - (x.canje?.p || 0); return s && n ? `<small class="sv">${n > 0 ? '+' : ''}${txtPuntos(n)}</small>` : ''; };
+  abrir(`<form data-f="cli"><div class="ent" style="align-items:baseline"><h2>${esc(c.nom)}</h2>${d ? `<span class="grande num">${pesos(d)}</span>` : ''}</div>
+  ${s ? `<div class="panel"><div class="ent num"><span>Clientes de la casa</span><b>${txtPuntos(p.puntos)}</b></div>${Club.pronto(p.vencen) ? `<p class="sv">${p.vencen.p} vencen al terminar ${Club.mesTxt(p.vencen.mes)}.</p>` : ''}
+    ${c.padrino && cli(c.padrino) ? `<p class="sv">Vino de parte de ${esc(cli(c.padrino).nom)}. ${c.trajo ? 'Ya sumaron los dos.' : `Compró en ${(c.dias || []).length} de ${Club.COMPRAS} días.`}</p>` : ''}
+    <div class="botones"><button type="button" class="pri" data-a="tarjeta" data-v="${esc(c.id)}">Mandarle la tarjeta</button><button type="button" class="sec" data-a="verTarjeta" data-v="${esc(c.id)}">Verla</button></div></div>`
+    : C.activo ? `<button type="button" class="sec" data-a="datosCli" data-v="${esc(c.id)}">Anotarlo en Clientes de la casa</button>` : ''}
+  ${m.length ? `<ul class="lista">${m.map(x => `<li class="ent num" style="padding:9px 0"><span>${dia(x.fecha)}, ${x.t === 'puntos' ? esc(x.por) : x.t === 'cobro' ? 'pagó' : x.medio === 'fiado' ? 'se llevó fiado' : 'compró'}</span><b style="text-align:right">${x.t === 'puntos' ? '' : (x.t === 'cobro' ? '-' : '') + pesos(x.total)} ${pts(x)}</b></li>`).join('')}</ul>` : ''}
   ${d > 0 ? `<div class="dos"><label>¿Cuánto paga?<input name="m" inputmode="numeric" required value="${d}"></label><label>Medio<select name="medio"><option value="efectivo">Efectivo</option><option value="transferencia">Transferencia</option></select></label></div>
   <a class="sec" target="_blank" rel="noopener" style="min-height:50px" href="${esc(enlaceWa(`Hola, ¿cómo va? Te paso el saldo de tu cuenta en ${negocio()}: ${pesos(d)}. ¡Gracias!`, c.tel))}">Avisarle el saldo por WhatsApp</a>` : ''}
-  <div class="botones"><button type="button" class="${d > 0 ? 'sec' : 'pri'}" data-a="cerrar">Cerrar</button>${d > 0 ? '<button class="pri">Registrar pago</button>' : ''}</div></form>`,
+  <div class="botones"><button type="button" class="sec" data-a="datosCli" data-v="${esc(c.id)}">Cambiar datos</button>${s && controlo() ? `<button type="button" class="sec" data-a="ajustarPuntos" data-v="${esc(c.id)}">Corregir puntos</button>` : ''}</div>
+  <div class="botones"><button type="button" class="${d > 0 ? 'sec' : 'pri'}" data-a="cerrar">Cerrar</button>${d > 0 ? '<button class="pri">Registrar pago</button>' : ''}</div>
+  ${controlo() ? `<button type="button" class="peligro" data-a="borrarCli" data-v="${esc(c.id)}">Borrar a este cliente</button>` : ''}</form>`,
   f => {
     const x = numero(f.m); if (!(x > 0) || x > d) return avisar(`El pago tiene que ser de hasta ${pesos(d)}.`);
     poner('movs', id('k'), {t: 'cobro', fecha: Date.now(), cli: c.id, total: x, medio: f.medio, caja: enCaja() ? L.caja : ''}); cerrar(); avisar('Pago registrado.');
   });
 }
+
+// Reglas del club, solo para quien controla
+function abrirClub() {
+  const C = club(), nuevo = !S.config.some(c => c.id === 'club'), rub = [...new Set([...S.prods.map(p => p.rub), 'Otro importe', ...C.sin])].sort((a, b) => a.localeCompare(b, 'es')), sin = r => nuevo ? C.sin.includes(r) || /cigar|tabac|carga|sube/i.test(sinTilde(r)) : C.sin.includes(r);
+  const num = (n, t, v) => `<label>${t}<input name="${n}" inputmode="numeric" value="${v}"></label>`;
+  abrir(`<form id="fclub"><h2>Clientes de la casa</h2><label class="tilde"><input type="checkbox" name="activo" ${C.activo || nuevo ? 'checked' : ''}><span>Sumar puntos en esta caja</span></label>
+  <h3>Por comprar</h3>${num('cada', 'Un punto cada estos pesos', C.cada)}<div class="dos">${num('canje', 'Puntos para canjear', C.canje)}${num('vale', 'Descuento en pesos', C.vale)}</div><p class="panel" id="cuesta"></p>
+  <h3>Por traer a alguien</h3>${num('invita', 'Puntos para cada uno, 0 para no usarlo', C.invita)}<p class="sv">Se acreditan cuando el nuevo hizo compras que suman puntos en ${Club.COMPRAS} días distintos.</p>
+  <h3>Cumpleaños</h3><label class="tilde"><input type="checkbox" name="cumple" ${C.cumple ? 'checked' : ''}><span>Puntos dobles todo el mes</span></label>${num('regalo', 'Regalo si compra ese día, en puntos', C.regalo)}
+  <h3>Rubros que no suman</h3><p class="sv">Marcá los que te dejan poco, como cigarrillos o cargas.</p><div class="rubsin">${rub.map(r => `<label class="tilde"><input type="checkbox" name="sin" value="${esc(r)}" ${sin(r) ? 'checked' : ''}><span>${esc(r)}</span></label>`).join('')}</div>
+  <label class="tilde"><input type="checkbox" name="fiado" ${C.fiado ? 'checked' : ''}><span>Lo fiado también suma</span></label>
+  <h3>Productos de regalo</h3><p class="sv">Hasta tres. Se canjean al cobrar, con el producto ya en la cuenta.</p>${[0, 1, 2].map(i => { const x = C.premios[i]; return `<div class="gasto"><select name="pr${i}" aria-label="Producto de regalo ${i + 1}"><option value="">Ninguno</option>${S.prods.filter(p => !p.kg).sort((a, b) => a.nom.localeCompare(b.nom, 'es')).map(p => `<option value="${esc(p.id)}" ${x?.id === p.id ? 'selected' : ''}>${esc(p.nom)}</option>`).join('')}</select><input name="pp${i}" inputmode="numeric" aria-label="Puntos del regalo ${i + 1}" placeholder="Puntos" value="${x?.p || ''}"></div>`; }).join('')}
+  <label>Los puntos duran<select name="vence">${[[6, '6 meses'], [12, '12 meses'], [24, '24 meses'], [0, 'No vencen']].map(([v, t]) => `<option value="${v}" ${C.vence === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+  <div class="botones"><button type="button" class="sec" data-a="cerrar">Cancelar</button><button class="pri">Guardar</button></div></form>`,
+  (f, form) => {
+    const n = k => Math.round(numero(f[k])), d = {activo: !!f.activo, cada: n('cada'), canje: n('canje'), vale: n('vale'), invita: Math.max(0, n('invita')), cumple: !!f.cumple, regalo: Math.max(0, n('regalo')), vence: +f.vence, fiado: !!f.fiado, sin: new FormData(form).getAll('sin')};
+    if (!(d.cada > 0 && d.canje > 0 && d.vale > 0)) return avisar('Los pesos por punto, los puntos y el descuento tienen que ser mayores que cero.');
+    d.premios = [0, 1, 2].filter(i => f['pr' + i]).map(i => ({id: f['pr' + i], p: n('pp' + i)})); if (d.premios.some(x => !(x.p > 0))) return avisar('Falta poner cuántos puntos cuesta un regalo.');
+    poner('config', 'club', d); renovarTodas(); cerrar(); avisar(d.activo ? 'Listo. Al cobrar vas a poder sumarle puntos al cliente.' : 'Guardado. El club queda apagado.');
+  });
+  verClub();
+}
+function verClub() {
+  const f = Object.fromEntries(new FormData($('fclub'))), pc = numero(f.vale) / (numero(f.canje) * numero(f.cada)) * 100;
+  $('cuesta').textContent = isFinite(pc) && pc > 0 ? `Le devolvés el ${cant(+pc.toFixed(1))} % de lo que compra: por cada ${pesos(10000)}, ${pesos(pc * 100)}.${pc > 5 ? ' Es mucho para un kiosco: fijate que no se coma tu ganancia.' : ''}` : 'Completá los tres números.';
+}
+function panelClub(v) {
+  const C = club(); if (!C.activo) return '';
+  const l = S.clis.filter(esSocio), p = suma(l, c => Math.max(0, puntos(c).puntos)), con = v.filter(m => m.cli && m.pts), por = {}; con.forEach(m => por[m.cli] = (por[m.cli] || 0) + 1);
+  const top = Object.entries(por).filter(([i]) => cli(i)).sort((a, b) => b[1] - a[1]).slice(0, 4);
+  return `<div class="ancho"><h3>Clientes de la casa</h3><div class="totales num" style="margin-top:12px"><div><strong>${pesos(suma(v, m => m.canje?.d || 0))}</strong><span class="sv">descontado en este período</span></div><div><strong>${l.length}</strong><span class="sv">anotados, ${l.filter(c => c.alta >= desde()).length} nuevos</span></div><div><strong>${pesos(p / C.canje * C.vale)}</strong><span class="sv">por descontar si usan todo</span></div></div>
+  <ul class="lista">${top.map(([i, n]) => `<li><button class="fila" data-a="cliente" data-v="${esc(i)}"><span><b>${esc(cli(i).nom)}</b></span><span class="der num">${n} ${n === 1 ? 'compra' : 'compras'}</span></button></li>`).join('')}</ul></div>`;
+}
+
+/* ---------- Ticket por mail ---------- */
+const ERRORES_MAIL = {venta: 'La venta todavía no llegó a la base. Esperá unos segundos y probá de nuevo.', mail: 'Revisá el mail de este cliente.', tope: 'Ya se mandaron todos los mails de hoy. Mandalo por WhatsApp.', repetido: 'Este ticket ya se mandó dos veces.', permiso: 'Este equipo no tiene permiso para mandar mails.'};
+async function mandarMail(v) {
+  const c = cli(v.cli);
+  if (!c.mail) return abrir(`<form><h2>¿A qué mail?</h2><label>Mail de ${esc(c.nom)}<input name="mail" type="email" required autocomplete="off" autofocus></label><p class="sv">Queda guardado en su ficha para la próxima.</p>
+    <div class="botones"><button type="button" class="sec" data-a="volverTicket">Volver</button><button class="pri">${NUBE && window.CORREO ? 'Mandar' : 'Guardar'}</button></div></form>`,
+    async f => { const mail = f.mail.trim(); if (!mailBien(mail)) return avisar('Revisá el mail.'); const {id: i, ...d} = c; poner('clis', i, {...d, mail}); for (let k = 0; cli(i)?.mail !== mail && k < 60; k++) await new Promise(r => setTimeout(r, 50)); await verTicket(v); NUBE && window.CORREO ? mandarMail(v) : avisar('Mail guardado. Tocá «Mandar por mail».'); });
+  if (!NUBE || !window.CORREO) { const a = document.createElement('a'); a.href = `mailto:${encodeURIComponent(c.mail).replace('%40', '@')}?subject=${encodeURIComponent('Tu ticket de ' + negocio())}&body=${encodeURIComponent(textoTicket(v).replace(/\*/g, ''))}`; return a.click(); }
+  avisar('Mandando el mail…'); const b = $('dlg').querySelector('[data-a=mail]'); if (b) b.disabled = true;
+  try {
+    await NUBE.subido();
+    const r = await (await fetch(window.CORREO, {method: 'POST', body: JSON.stringify({ficha: await NUBE.ficha(), n: NUBE.negocio, mov: v.id})})).json();
+    avisar(r.ok ? `Ticket mandado a ${c.mail}.` : ERRORES_MAIL[r.error] || 'No se pudo mandar. Probá de nuevo o usá WhatsApp.');
+  } catch (e) { console.error('mail', e.code || e.message); avisar('No se pudo mandar. Hace falta internet.'); } finally { if (b) b.disabled = false; }
+}
+const ACLUB = {
+  socio: elegirSocio, volverCobro: () => pintarCobro(), club: abrirClub,
+  esSocio(v) { pago.socio = v; pago.canje = ''; pintarCobro(); }, sinSocio() { pago.socio = pago.canje = ''; pintarCobro(); },
+  canje(v) { pago.canje = pago.canje === v ? '' : v; pago.con = 0; pintarCobro(); },
+  anotarSocio() { const q = $('bsocio')?.value || ''; anotar1(socio(), i => ACLUB.esSocio(i), 'volverCobro', q); },
+  clienteNuevo() { anotar1(null, i => { cliente(cli(i)); avisar('Cliente guardado.'); }); }, datosCli(v) { anotar1(cli(v), i => { cliente(cli(i)); avisar('Datos guardados.'); }); },
+  tarjeta(v) { mandarTarjeta(cli(v)); },
+  verTarjeta(v) { abrir(`<div class="in">${Club.tarjeta(datosTarjeta(cli(v)))}<p class="sv">${NUBE ? 'Así la ve el cliente. Se actualiza sola con cada compra.' : 'Así la ve el cliente. En la prueba, el WhatsApp sale sin el enlace.'}</p><button class="pri" data-a="cliente" data-v="${esc(v)}">Volver</button></div>`); },
+  ajustarPuntos(v) {
+    const c = cli(v), hay = puntos(c).puntos;
+    abrir(`<form><h2>Corregir puntos</h2><p>${esc(c.nom)} tiene ${txtPuntos(hay)}.</p><label>¿Cuántos tiene que tener?<input name="p" inputmode="numeric" required value="${Math.max(0, hay)}"></label><label>Motivo<input name="por" maxlength="60" value="Corrección"></label>
+    <div class="botones"><button type="button" class="sec" data-a="cliente" data-v="${esc(v)}">Volver</button><button class="pri">Guardar</button></div></form>`,
+    f => { const n = Math.round(numero(f.p)), d = n - hay; if (n < 0) return avisar('No puede ser menos que cero.'); if (d) { const x = darPuntos(id('a'), v, Math.max(0, d), f.por.trim() || 'Corrección', ''); if (d < 0) x[2].canje = {p: -d, d: 0, nom: ''}; Almacen.varios([x]); renovar(v); } cerrar(); avisar('Puntos corregidos.'); });
+  },
+  borrarCli(v, b) {
+    const c = cli(v); if (debe(c) > 0) return avisar('Todavía debe. Registrá el pago antes de borrarlo.');
+    if (!b.dataset.ok) { b.dataset.ok = 1; b.textContent = 'Se borran sus datos y sus puntos. Tocá de nuevo'; return; }
+    if (NUBE && c.pase) NUBE.pases([[c.pase, null]]); poner('clis', v, null); cerrar(); avisar('Cliente borrado.');
+  },
+  mail() { mandarMail(actual); }, volverTicket() { verTicket(actual); }
+};
 
 /* ---------- Mi caja ---------- */
 let contado = '';
@@ -550,9 +747,9 @@ $('caja').addEventListener('submit', e => {
 const gastos = () => S.config.find(c => c.id === 'gastos');
 // Lo vendido, menos mercadería, comisiones, impuestos y la parte de gastos fijos de cada día con ventas
 function ganancia(v) {
-  const G = gastos(), r = {vendido: 0, costo: 0, com: 0, imp: 0, fijo: 0, sinCosto: 0, dias: new Set(v.map(m => new Date(m.fecha).toDateString())).size};
+  const G = gastos(), r = {vendido: 0, club: 0, costo: 0, com: 0, imp: 0, fijo: 0, sinCosto: 0, dias: new Set(v.map(m => new Date(m.fecha).toDateString())).size};
   for (const m of v) {
-    r.vendido += m.total; r.com += m.total * (+G?.com?.[m.medio] || 0) / 100; r.imp += m.total * (+G?.imp || 0) / 100;
+    r.vendido += m.total; r.club += m.canje?.d || 0; r.com += m.total * (+G?.com?.[m.medio] || 0) / 100; r.imp += m.total * (+G?.imp || 0) / 100;
     for (const i of m.items) i.costo ? r.costo += i.q * i.costo : r.sinCosto += imp(i);
   }
   r.porDia = G ? suma(G.fijos || [], f => +f.v || 0) / (+G.dias || 26) : 0;
@@ -571,7 +768,7 @@ function pintarGanaste(v) {
     <p class="grande num">${pesos(bien ? r.queda : hoyDia ? -r.queda : -r.queda)}</p>
     <p>${bien ? 'Libre, después de pagar todo.' : hoyDia ? (r.falta ? `Es lo que falta para pagar los gastos. Vendiendo unos <b>${pesos(Math.ceil(r.falta / 100) * 100)}</b> más, quedás hecho.` : 'Es lo que cuesta abrir hoy. Todavía no hay ganancia para cubrirlo.') : 'Lo vendido no alcanzó para pagar todos los gastos.'}</p>
     ${hoyDia ? `<div class="barra" role="img" aria-label="Gastos del día cubiertos: ${Math.round(van)} %"><i style="width:${van}%"></i></div><p class="sv">${van >= 100 ? 'Gastos del día cubiertos' : `Cubriste el ${Math.round(van)} % de los gastos del día`}</p>` : ''}</div>
-    <div class="cuenta">${linea('Vendiste', r.vendido)}${linea('Mercadería', -r.costo)}${linea('Comisiones', -r.com)}${r.imp ? linea('Impuestos', -r.imp) : ''}${linea(`Gastos fijos${r.dias > 1 ? `, ${r.dias} días con ventas` : ' del día'}`, -r.fijo)}${linea('Te queda', r.queda, 'fin')}
+    <div class="cuenta">${linea('Vendiste', r.vendido + r.club)}${r.club ? linea('Clientes de la casa', -r.club) : ''}${linea('Mercadería', -r.costo)}${linea('Comisiones', -r.com)}${r.imp ? linea('Impuestos', -r.imp) : ''}${linea(`Gastos fijos${r.dias > 1 ? `, ${r.dias} días con ventas` : ' del día'}`, -r.fijo)}${linea('Te queda', r.queda, 'fin')}
     ${aviso}<button class="sec" data-a="gastos">Cambiar gastos</button></div></div>`;
 }
 const filaGasto = (f = {n: '', v: ''}) => `<div class="gasto"><input class="gn" aria-label="Gasto" placeholder="Por ejemplo, alquiler" value="${esc(f.n)}"><input class="gv num" aria-label="Importe por mes" inputmode="numeric" placeholder="$ por mes" value="${esc(campo(f.v))}"></div>`;
@@ -637,6 +834,7 @@ function pintarControl() {
   <div class="mitad"><h3>Últimas ventas, en vivo</h3><ul class="lista">${ult.map(m => filaVenta(m, true).replace('<li>', vistas && !vistas.has(m.id) ? '<li class="llega">' : '<li>')).join('') || '<li class="vacio" style="color:var(--sv)">Las ventas de cada caja aparecen acá solas.</li>'}</ul></div>
   <div class="mitad"><h3>Lo más vendido</h3><ul class="lista">${mas.map(([n, x]) => `<li class="ent num" style="padding:10px 0"><span>${esc(n)}</span><b>${pesos(x)}</b></li>`).join('') || '<li class="sv">Todavía nada.</li>'}</ul></div>
   <div class="mitad"><h3>Para reponer</h3><ul class="lista">${poco.map(p => `<li class="ent num" style="padding:10px 0"><span>${esc(p.nom)}</span><b class="poco">${cant(stock(p))} ${uni(p)}</b></li>`).join('') || '<li class="sv">Nada por ahora.</li>'}</ul></div>
+  ${panelClub(v)}
   <div class="ancho"><h3>Cierres de caja</h3><ul class="lista">${cierres.map(z => `<li class="ent num" style="padding:10px 0"><span>${esc(z.nom)}, ${esc(z.cajero)}<span class="sv" style="display:block">${dia(z.fecha)} ${hora(z.fecha)}, vendió ${pesos(+z.total || 0)}</span></span><b>${!+z.dif ? 'Justa' : z.dif > 0 ? 'Sobran ' + pesos(+z.dif) : 'Faltan ' + pesos(-z.dif)}</b></li>`).join('') || '<li class="sv">Cuando una caja cierra, aparece acá con lo que sobró o faltó.</li>'}</ul></div>
   <div class="ancho">${FIRMA}</div>`;
   vistas = new Set(S.movs.map(m => m.id));
@@ -808,7 +1006,7 @@ function restosEjemplo() {
     const x = S[c]?.find(y => y.id === i); if (!x) return false;
     if (c === 'prods') return x.nom === d.nom && x.cod === d.cod && x.precio === d.precio && x.costo === d.costo;
     if (c === 'clis') return !S.movs.some(m => m.cli === i && !/^e\d+$/.test(m.id));
-    if (c === 'config') return JSON.stringify(x.fijos) === JSON.stringify(d.fijos);
+    if (c === 'config') return i === 'club' ? JSON.stringify(x.premios) === JSON.stringify(d.premios) : JSON.stringify(x.fijos) === JSON.stringify(d.fijos);
     if (c === 'cajas') return x.nom === d.nom && !S.movs.some(m => m.caja === i && !/^e\d+$/.test(m.id));
     return true;
   });
@@ -816,11 +1014,11 @@ function restosEjemplo() {
 function pintarAjustes() {
   const r = restosEjemplo().length;
   $('ajustes').innerHTML = `<h2>Ajustes</h2>
-  <div class="mitad"><div class="cab"><h3>Quiénes entran</h3><button class="sec" data-a="usuario" data-v="">Agregar</button></div><ul class="lista">${usuarios().map(u => `<li><button class="fila" data-a="usuario" data-v="${esc(u.id)}"><span><b>${esc(u.nom)}</b><span class="sv">${u.rol === 'control' ? 'Controla, cambia precios y anula ventas' : 'Cobra y suma productos nuevos'}</span></span><span class="der"><span class="mas">Cambiar</span></span></button></li>`).join('')}</ul></div>
+  <div class="mitad"><div class="cab"><h3>Quiénes entran</h3><button class="sec" data-a="usuario" data-v="">Agregar</button></div><ul class="lista">${usuarios().map(u => `<li><button class="fila" data-a="usuario" data-v="${esc(u.id)}"><span><b>${esc(u.nom)}</b><span class="sv">${u.rol === 'control' ? 'Controla, cambia precios y anula ventas' : 'Cobra, anota clientes y suma productos nuevos'}</span></span><span class="der"><span class="mas">Cambiar</span></span></button></li>`).join('')}</ul></div>
   ${NUBE?.rol === 'dueno' ? `<div class="mitad"><h3>Equipos vinculados</h3><p class="sv">Este entra con tu cuenta de Google. Los demás, con un código.</p>${NUBE.equipos.length ? `<ul class="lista">${NUBE.equipos.map(q => `<li class="ent" style="padding:10px 0;align-items:center"><span><b>${esc(q.nom)}</b><span class="sv" style="display:block">${q.rol === 'control' ? 'Controla' : 'Cobra'}, desde el ${dia(q.fecha)}</span></span><button class="sec" data-a="quitarEquipo" data-v="${esc(q.id)}">Quitar</button></li>`).join('')}</ul>` : ''}
     <div class="botones"><button class="pri" data-a="codigoCaja">Vincular otro para cobrar</button><button class="sec" data-a="codigoControl">Vincular otro para controlar</button></div></div>` : ''}
   <div class="mitad">${pintarPlanes()}</div>
-  <div class="mitad"><h3>Tu negocio</h3><label>Nombre, sale en el ticket<input id="negocio" value="${esc(negocio())}"></label><div class="botones"><button class="sec" data-a="gastos">Gastos fijos</button><button class="sec" data-a="ganancias">DOMino Ganancias</button></div><p class="sv">Colores en este equipo</p>${colores()}</div>
+  <div class="mitad"><h3>Tu negocio</h3><label>Nombre, sale en el ticket<input id="negocio" value="${esc(negocio())}"></label><div class="botones"><button class="sec" data-a="gastos">Gastos fijos</button><button class="sec" data-a="ganancias">DOMino Ganancias</button></div><button class="sec" data-a="club">Clientes de la casa</button><p class="sv">Colores en este equipo</p>${colores()}</div>
   <div class="mitad"><h3>Tus datos</h3><div class="botones"><button class="sec" data-a="bajar" data-v="productos">Descargar productos</button><button class="sec" data-a="bajar" data-v="ventas">Descargar ventas</button></div>
   ${r ? '<button class="sec" data-a="borrarEjemplo">Borrar los datos de ejemplo</button><p class="sv">Se van los productos, ventas, clientes y cajas de muestra. Lo que cargaste vos queda.</p>' : ''}<button class="sec" data-a="codigos">Códigos para probar el lector</button><button class="sec peligro" data-a="borrarTodo">Borrar todo y empezar de cero</button></div>${FIRMA}`;
 }
@@ -942,9 +1140,9 @@ const A = {
     catch { avisar('Este equipo no deja copiar imágenes. Usá Guardar.'); }
   },
   anular(v, b) {
-    if (!controlo()) { const x = actual; return pedirControl('Para anular una venta', () => { poner('movs', x.id, {...x, anulada: true}); avisar('Venta anulada. Los productos volvieron al stock.'); }); }
+    if (!controlo()) { const x = actual; return pedirControl('Para anular una venta', () => { anularVenta(x); avisar('Venta anulada. Los productos volvieron al stock.'); }); }
     if (!b.dataset.ok) { b.dataset.ok = 1; b.textContent = '¿Anular? Tocá de nuevo'; return; }
-    poner('movs', actual.id, {...actual, anulada: true}); cerrar(); avisar('Venta anulada. Los productos volvieron al stock.');
+    anularVenta(actual); cerrar(); avisar('Venta anulada. Los productos volvieron al stock.');
   },
   ver(v) { verTicket(S.movs.find(m => m.id === v)); },
   nuevo(v) { editar(null, v); }, editar(v) { editar(prod(v)); },
@@ -954,7 +1152,7 @@ const A = {
   poco() { soloPoco = !soloPoco; pintarProductos(); },
   ingreso() { modo = 'ingreso'; ir('vender'); },
   salirIngreso() { modo = 'venta'; pintarVenta(); },
-  cliente(v) { cliente(S.clis.find(c => c.id === v)); },
+  cliente(v) { cliente(S.clis.find(c => c.id === v)); }, ...ACLUB,
   codigos() {
     abrir(`<div class="in"><h2>Códigos para probar</h2><p class="sv">Abrí esta pantalla en la compu y apuntale con el celular. También podés escanear cualquier producto que tengas en casa.</p>
     <div class="codigos">${S.prods.filter(p => /^\d{13}$/.test(p.cod)).map(p => `<div>${dibujo(p.cod)}${esc(p.nom)}</div>`).join('')}</div><button class="pri" data-a="cerrar">Cerrar</button></div>`);
@@ -1004,7 +1202,7 @@ const A = {
     let movs = S.movs; if (NUBE && v === 'ventas') try { avisar('Buscando todas las ventas…'); movs = await NUBE.todos('movs'); } catch { return avisar('No se pudo. Revisá la conexión y probá de nuevo.'); }
     const c = x => { x = String(x ?? ''); if (/^[=+\-@]/.test(x) && isNaN(x.replace(',', '.'))) x = "'" + x; return /[;"\n]/.test(x) ? `"${x.replace(/"/g, '""')}"` : x; };
     const l = v === 'productos' ? [['Código', 'Producto', 'Rubro', 'Costo', 'Precio', 'Stock', 'Mínimo'], ...S.prods.map(p => [p.cod, p.nom, p.rub, campo(p.costo), campo(p.precio), campo(stock(p)), campo(p.min)])]
-      : [['Fecha', 'Hora', 'Caja', 'Cajero', 'Medio', 'Producto', 'Cantidad', 'Precio', 'Importe', 'Anulada'], ...movs.filter(m => m.t === 'venta').sort((a, b) => a.fecha - b.fecha).flatMap(m => m.items.map(i => [dia(m.fecha), hora(m.fecha), caja(m.caja)?.nom, m.cajero, MEDIOS[m.medio], i.nom, campo(i.q), campo(i.precio), imp(i), m.anulada ? 'Sí' : '']))];
+      : [['Fecha', 'Hora', 'Caja', 'Cajero', 'Medio', 'Producto', 'Cantidad', 'Precio', 'Importe', 'Anulada', 'Descuento por puntos'], ...movs.filter(m => m.t === 'venta').sort((a, b) => a.fecha - b.fecha).flatMap(m => m.items.map((i, k) => [dia(m.fecha), hora(m.fecha), caja(m.caja)?.nom, m.cajero, MEDIOS[m.medio], i.nom, campo(i.q), campo(i.precio), imp(i), m.anulada ? 'Sí' : '', k ? '' : m.canje?.d || '']))];
     guardarArchivo(new File(['\uFEFF' + l.map(f => f.map(c).join(';')).join('\r\n')], v + '.csv', {type: 'text/csv'})).then(() => avisar('Archivo guardado. Se abre con Excel.'), errorArchivo);
   },
   borrarEjemplo(v, b) {
@@ -1026,7 +1224,10 @@ document.addEventListener('input', e => {
   if (t.id === 'buscar') buscar();
   else if (t.id === 'filtro') { filtro = t.value; hasta = 60; const c = t.selectionStart; pintarProductos(); $('filtro').focus(); $('filtro').setSelectionRange(c, c); }
   else if (t.id === 'con') { pago.con = numero(t.value); $('dlg').querySelectorAll('[data-a=con]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.v === pago.con)); calcularVuelto(); }
-  else if (t.id === 'cli') { pago.cli = t.value; pintarCobro(); }
+  else if (t.id === 'cli') { pago.cli = t.value; if (cli(t.value)) pago.socio = t.value; pintarCobro(); }
+  else if (t.id === 'bsocio') $('lsocio').innerHTML = listaSocios(t.value);
+  else if (t.id === 'bcli') $('lcli').innerHTML = listaClientes(t.value);
+  else if (t.form?.id === 'fclub') verClub();
   else if (t.classList.contains('gv') || t.id === 'gdias') verGastoDia();
   else if (t.id === 'pegares') { const m = t.value.match(/Costos fijos por mes:\s*\$?\s*([\d.,]+)/i); if (m) { $('gastosl').innerHTML = filaGasto({n: 'Gastos fijos (de Ganancias)', v: numero(m[1])}); t.value = 'Listo, ya lo tomé'; t.blur(); verGastoDia(); } }
   else if (t.name === 'cod' && t.form?.nom && /^\d{8,14}$/.test(t.value)) completar(t.value);

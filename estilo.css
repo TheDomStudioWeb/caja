@@ -257,7 +257,7 @@ textarea{width:100%;padding:12px 14px;border:1.5px solid var(--ln);border-radius
  #productos .fila{gap:20px}.pc{display:block;width:110px;text-align:right}.pc:first-of-type{width:140px}.pc small{display:block;color:var(--sv);font-size:14px}.fila .der{min-width:110px}
  #productos .fila .mini+span,#productos .fila img+span{flex:1}
  #caja:not([hidden]),#fiado:not([hidden]){grid-template-columns:repeat(2,minmax(0,1fr));gap:34px 44px;align-items:start}
- #caja>.firma,#fiado>.lista{grid-column:1/-1}#fiado>.sv{align-self:end;grid-row:1;grid-column:2}
+ #caja>.firma,#fiado>.lista{grid-column:1/-1}
  #control:not([hidden]){grid-template-columns:repeat(6,minmax(0,1fr));gap:30px 34px}
  #control>.mitad{grid-column:span 3}#control>.ancho{grid-column:1/-1}
  #ajustes:not([hidden]){grid-template-columns:repeat(2,minmax(0,1fr));gap:40px 52px}#ajustes>h2,#ajustes>.firma{grid-column:1/-1}
@@ -276,3 +276,20 @@ textarea{width:100%;padding:12px 14px;border:1.5px solid var(--ln);border-radius
 .fila .mas{font-size:15px;color:var(--tx);text-decoration:underline;text-underline-offset:3px}
 
 .codigo{letter-spacing:.08em;text-transform:uppercase}input.codigo{font-size:22px}.sinred #quien::after{content:' (sin internet)'}
+
+/* Clientes de la casa: la tarjeta es una hoja de la libreta del almacén */
+.libreta{background:#fffdf5;color:#1c2b2a;border-radius:4px;padding:18px 18px 16px 44px;display:grid;gap:12px;position:relative;box-shadow:0 1px 0 #0003,0 14px 30px #0003}
+.libreta::before{content:"";position:absolute;inset:0 auto 0 30px;width:4px;border:solid #d9634a;border-width:0 1px}
+.libreta header{display:flex;justify-content:space-between;gap:12px;font-size:15px;border-bottom:1px solid #b9cfcb;padding-bottom:10px}
+.libreta h2{font-size:26px}.libreta .puntos{font-size:18px}.libreta .puntos strong{font:700 60px/1 "Spline Sans Mono",ui-monospace,monospace;letter-spacing:-.05em}
+.libreta ul{list-style:none;margin:0;padding:0;border-top:1px solid #b9cfcb}.libreta li{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid #b9cfcb}.libreta li b{text-align:right}
+.micodigo{display:grid;gap:4px}.micodigo strong{font:700 30px/1.1 "Spline Sans Mono",ui-monospace,monospace;letter-spacing:.06em;color:#a83a22}
+.libreta summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:600;text-decoration:underline;text-underline-offset:3px}.libreta details p{font-size:15px;margin-bottom:8px}
+.socio>.ent{align-items:center}.socio>.ent button{font-size:22px;width:44px;padding:0;margin:-6px -8px -6px 0}
+.billetes small{display:block;font-weight:400;font-size:13px}
+.barracli{display:flex;gap:10px}.barracli .pri{flex:none}.barracli .pri:only-child{flex:1}
+.rubsin{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}
+#lsocio .fila{border-bottom:1px solid var(--ln)}
+.tarjeta main{max-width:460px;padding:20px 16px 24px;display:grid;gap:18px}
+@media(min-width:1000px){#fiado:not([hidden])>.ancho{grid-column:1/-1}.barracli .pri:only-child{flex:none}}
+.botones>:only-child{grid-column:1/-1}

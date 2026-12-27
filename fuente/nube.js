@@ -61,26 +61,26 @@ window.Nube = {
 
   escuchar() {
     const D = this.a.datos, caja = this.rol === 'caja', extra = {};
-    this.a.saldos = {stock: {}, fiado: {}};
+    this.a.saldos = {stock: {}, fiado: {}, puntos: {}};
     const poner = (c, l) => { D[c] = l.map(x => this.a.normal(c, x)); this.a.alCambiar(c); };
     const armarConfig = () => poner('config', Object.values(extra).filter(Boolean));
     const espera = [];
-    const oir = (q, fn) => espera.push(new Promise(listo => {
+    const oir = (q, fn, opcional) => espera.push(new Promise(listo => {
       let hay = false;
       this.bajas.push(onSnapshot(q, {includeMetadataChanges: false}, s => { fn(s); hay = true; if (!s.metadata.fromCache || !navigator.onLine) listo(); },
-        e => { console.error('leer', e.code); if (e.code === 'permission-denied') this.afuera(); listo(); }));
+        e => { console.error('leer', e.code); if (e.code === 'permission-denied' && !opcional) this.afuera(); listo(); }));
       setTimeout(() => hay && listo(), 2500); setTimeout(listo, 12000);
     }));
     const docs = s => s.docs.map(d => ({...d.data(), id: d.id}));
     for (const c of ['prods', 'clis', 'cajas', 'users']) oir(this.ref(c), s => poner(c, docs(s)));
     oir(query(this.ref('movs'), where('fecha', '>', new Date().setHours(0, 0, 0, 0) - DIAS * 864e5)), s => poner('movs', docs(s)));
     oir(query(this.ref('cierres'), orderBy('fecha', 'desc'), limit(30)), s => poner('cierres', docs(s)));
-    for (const c of caja ? ['negocio'] : ['negocio', 'gastos']) oir(this.ref('config', c), s => { extra[c] = s.exists() && {...s.data(), id: c}; armarConfig(); });
+    for (const c of caja ? ['negocio', 'club'] : ['negocio', 'club', 'gastos']) oir(this.ref('config', c), s => { extra[c] = s.exists() && {...s.data(), id: c}; armarConfig(); }, c === 'club'); // con reglas viejas en Firebase, el club no anda pero la caja sí
     oir(doc(db, 'negocios', this.negocio), s => {
       const g = s.data({serverTimestamps: 'estimate'});
       extra.plan = g && {id: 'plan', desde: g.desde.toMillis(), pago: !!g.hasta && g.hasta.toMillis() > Date.now(), hasta: g.hasta?.toMillis() || 0}; armarConfig();
     });
-    for (const k of ['stock', 'fiado']) oir(this.ref('saldos', k), s => { this.a.saldos[k] = s.data()?.d || {}; this.a.alCambiar('movs'); });
+    for (const k of ['stock', 'fiado', 'puntos']) oir(this.ref('saldos', k), s => { this.a.saldos[k] = s.data()?.d || {}; this.a.alCambiar('movs'); });
     if (this.rol === 'dueno') oir(this.ref('equipos'), s => { this.equipos = docs(s).sort((a, b) => a.fecha - b.fecha); this.a.alCambiar('equipos'); });
     else oir(this.ref('equipos', auth.currentUser.uid), s => { if (!s.exists() && !s.metadata.fromCache) this.afuera(); });
     return Promise.all(espera);
@@ -103,39 +103,60 @@ window.Nube = {
     await signOut(auth);
   },
 
-  // Lo que cada movimiento le hace al stock y al fiado. Se suma en el servidor: dos cajas no se pisan.
-  efecto(m, signo, stock, fiado) {
+  // Lo que cada movimiento le hace al stock, al fiado y a los puntos. Se suma en el servidor: dos cajas no se pisan.
+  efecto(m, signo, stock, fiado, puntos) {
     if (!m || m.anulada) return;
     if (m.t !== 'cobro') for (const r of m.items || []) if (r.id) stock[r.id] = (stock[r.id] || 0) + signo * (m.t === 'ingreso' ? -r.q : r.q);
     const f = !m.cli ? 0 : m.t === 'cobro' ? -m.total : m.medio === 'fiado' ? m.total : 0;
     if (f) fiado[m.cli] = (fiado[m.cli] || 0) + signo * f;
+    const e = Club.efecto(m);
+    if (e) for (const k of ['g', 'u']) if (e[k]) { const o = (puntos[e.c] ||= {})[k] ||= {}; o[e.k] = (o[e.k] || 0) + signo * e[k]; }
   },
   // No espera a internet: queda guardado en el equipo y se sube solo
   async varios(l, avance) {
     l = l.filter(([c, i]) => c + i !== 'configplan');
     for (let k = 0; k < l.length; k += 200) {
-      const b = writeBatch(db), stock = {}, fiado = {};
-      for (const [c, i, x] of l.slice(k, k + 200)) {
-        if (c === 'movs') { const antes = this.a.datos.movs.find(m => m.id === i); this.efecto(antes, -1, stock, fiado); this.efecto(x, 1, stock, fiado); }
-        x ? b.set(this.ref(c, i), x) : b.delete(this.ref(c, i));
+      const b = writeBatch(db), stock = {}, fiado = {}, puntos = {}, tanda = l.slice(k, k + 200);
+      for (const [c, i, x] of tanda) {
+        const anula = c === 'movs' && x?.anulada && this.a.datos.movs.some(m => m.id === i);
+        if (c === 'movs') { const antes = this.a.datos.movs.find(m => m.id === i); this.efecto(antes, -1, stock, fiado, puntos); this.efecto(x, 1, stock, fiado, puntos); }
+        anula ? b.update(this.ref(c, i), {anulada: true}) : x ? b.set(this.ref(c, i), x) : b.delete(this.ref(c, i));
       }
       for (const [n, o] of [['stock', stock], ['fiado', fiado]]) {
         const d = Object.fromEntries(Object.entries(o).filter(([, q]) => q).map(([i, q]) => [i, increment(q)]));
         if (Object.keys(d).length) b.set(this.ref('saldos', n), {d}, {merge: true});
       }
-      b.commit().catch(e => { console.error('guardar', e.code); this.a.alFallar(e.code); });
+      const dp = {};
+      for (const [c, o] of Object.entries(puntos)) for (const [g, ms] of Object.entries(o)) for (const [m, q] of Object.entries(ms)) if (q) ((dp[c] ||= {})[g] ||= {})[m] = increment(q);
+      if (Object.keys(dp).length) b.set(this.ref('saldos', 'puntos'), {d: dp}, {merge: true});
+      b.commit().catch(e => {
+        // dos cajas a la vez con el mismo premio por cumpleaños o por traer a alguien: vale el primero
+        if (e.code === 'permission-denied' && tanda.every(([c, i, x]) => c === 'movs' && !x.anulada && /^(ref|cum)-/.test(i))) return;
+        console.error('guardar', e.code); this.a.alFallar(e.code); });
       avance?.(Math.min(k + 200, l.length), l.length);
       if (l.length > 200) await new Promise(r => setTimeout(r));
     }
     return 0;
   },
   async vaciar() {
+    for (const c of this.a.datos.clis) if (c.pase) await deleteDoc(doc(db, 'pases', c.pase)).catch(() => {});
     for (const c of [...COLS, 'saldos', 'fotos']) {
       const s = await getDocs(this.ref(c));
       for (let k = 0; k < s.docs.length; k += 300) { const b = writeBatch(db); s.docs.slice(k, k + 300).forEach(d => b.delete(d.ref)); await b.commit(); }
     }
   },
   async todos(c) { return (await getDocs(this.ref(c))).docs.map(d => this.a.normal(c, {...d.data(), id: d.id})); },
+
+  // Tarjeta pública del cliente: la abre cualquiera que tenga el enlace, sin entrar
+  pases(l) {
+    for (let k = 0; k < l.length; k += 200) {
+      const b = writeBatch(db);
+      for (const [i, d] of l.slice(k, k + 200)) d ? b.set(doc(db, 'pases', i), {n: this.negocio, d: JSON.stringify(d), f: Date.now()}) : b.delete(doc(db, 'pases', i));
+      b.commit().catch(e => { console.error('tarjeta', e.code); this.a.alFallar(); });
+    }
+  },
+  subido() { return conTope(waitForPendingWrites(db), 9000); },
+  ficha() { return auth.currentUser.getIdToken(); },
 
   // Las fotos van aparte y se bajan una sola vez por equipo
   async subirFoto(t) { const i = 'f' + Date.now().toString(36) + nuevoCodigo().toLowerCase(); this.fotos[i] = t; setDoc(this.ref('fotos', i), {t}).catch(e => { console.error('foto', e.code); this.a.alFallar(); }); return i; },
