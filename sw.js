@@ -5,9 +5,9 @@ self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.o
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(l => Promise.all(l.filter(k => k.startsWith('domino-caja-') && k !== CACHE).map(k => caches.delete(k)))).then(() => clients.claim())));
 self.addEventListener('fetch', e => {
   const u = new URL(e.request.url), letra = /^fonts\.(googleapis|gstatic)\.com$/.test(u.hostname);
-  if (e.request.method !== 'GET' || (u.origin !== location.origin && !letra) || (!letra && !u.href.startsWith(registration.scope)) || u.pathname.endsWith('/pase.html')) return; // la tarjeta del cliente va siempre directo a internet
+  if (e.request.method !== 'GET' || (u.origin !== location.origin && !letra) || (!letra && !u.href.startsWith(registration.scope)) || /\/pase\.html$|\.pdf$/.test(u.pathname)) return; // la tarjeta del cliente y el PDF van siempre directo a internet
   e.respondWith((async () => {
-    const c = await caches.open(CACHE), clave = e.request.mode === 'navigate' ? './' : e.request, hay = await c.match(clave);
+    const c = await caches.open(CACHE), clave = /\/(index\.html)?$/.test(u.pathname) ? './' : e.request, hay = await c.match(clave);
     const red = fetch(e.request).then(r => { if (r.ok) c.put(clave, r.clone()); return r; });
     if (!hay) return red;
     if (letra) { red.catch(() => {}); return hay; }
