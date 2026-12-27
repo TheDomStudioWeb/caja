@@ -1,6 +1,6 @@
 // Permite abrir la caja sin internet. Con internet siempre trae la última versión.
-const CACHE = 'domino-caja-2';
-const BASE = ['./', 'estilo.css', 'lector.js', 'lector-datos.js', 'nube.js', 'almacen.js', 'ticket.js', 'club.js', 'correo.js', 'app.js', 'manifest.webmanifest', 'img/acceso.webp', 'img/acceso-celular.webp', 'img/icono-192.png', ...Array.from({length: 10}, (_, i) => `catalogo/${i}.json`)];
+const CACHE = 'domino-caja-3';
+const BASE = ['./', 'estilo.css', 'lector.js', 'lector-datos.js', 'nube.js', 'almacen.js', 'ticket.js', 'club.js', 'compras.js', 'correo.js', 'app.js', 'manifest.webmanifest', 'img/acceso.webp', 'img/acceso-celular.webp', 'img/icono-192.png', ...Array.from({length: 10}, (_, i) => `catalogo/${i}.json`)];
 self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then(c => c.addAll(BASE))); });
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(l => Promise.all(l.filter(k => k.startsWith('domino-caja-') && k !== CACHE).map(k => caches.delete(k)))).then(() => clients.claim())));
 self.addEventListener('fetch', e => {

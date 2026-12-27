@@ -11,7 +11,7 @@ const auth = initializeAuth(app, {persistence: [indexedDBLocalPersistence, brows
 const db = initializeFirestore(app, {localCache: persistentLocalCache({tabManager: persistentMultipleTabManager()})});
 if (PRUEBA) { connectAuthEmulator(auth, 'http://127.0.0.1:9099', {disableWarnings: true}); connectFirestoreEmulator(db, '127.0.0.1', 8080); }
 
-const DIAS = 31, VINCULO = 'caja-vinculo', COLS = ['prods', 'clis', 'movs', 'cajas', 'cierres', 'config', 'users'];
+const DIAS = 31, VINCULO = 'caja-vinculo', COLS = ['prods', 'clis', 'movs', 'cajas', 'cierres', 'config', 'users', 'provs', 'pedidos'];
 const LETRAS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // sin 0, O, 1, I ni L, que se confunden
 const nuevoCodigo = () => Array.from(crypto.getRandomValues(new Uint32Array(8)), n => LETRAS[n % LETRAS.length]).join('');
 const vinculo = () => { try { return JSON.parse(localStorage.getItem(VINCULO)); } catch { return null; } };
@@ -75,7 +75,10 @@ window.Nube = {
     for (const c of ['prods', 'clis', 'cajas', 'users']) oir(this.ref(c), s => poner(c, docs(s)));
     oir(query(this.ref('movs'), where('fecha', '>', new Date().setHours(0, 0, 0, 0) - DIAS * 864e5)), s => poner('movs', docs(s)));
     oir(query(this.ref('cierres'), orderBy('fecha', 'desc'), limit(30)), s => poner('cierres', docs(s)));
-    for (const c of caja ? ['negocio', 'club'] : ['negocio', 'club', 'gastos']) oir(this.ref('config', c), s => { extra[c] = s.exists() && {...s.data(), id: c}; armarConfig(); }, c === 'club'); // con reglas viejas en Firebase, el club no anda pero la caja sí
+    // con las reglas viejas en Firebase no hay pedidos, pero la caja anda igual
+    oir(this.ref('provs'), s => poner('provs', docs(s)), true);
+    oir(query(this.ref('pedidos'), orderBy('fecha', 'desc'), limit(60)), s => poner('pedidos', docs(s)), true);
+    for (const c of caja ? ['negocio', 'club'] : ['negocio', 'club', 'gastos', 'compras']) oir(this.ref('config', c), s => { extra[c] = s.exists() && {...s.data(), id: c}; armarConfig(); }, c === 'club'); // con reglas viejas en Firebase, el club no anda pero la caja sí
     oir(doc(db, 'negocios', this.negocio), s => {
       const g = s.data({serverTimestamps: 'estimate'});
       extra.plan = g && {id: 'plan', desde: g.desde.toMillis(), pago: !!g.hasta && g.hasta.toMillis() > Date.now(), hasta: g.hasta?.toMillis() || 0}; armarConfig();
@@ -141,7 +144,8 @@ window.Nube = {
   async vaciar() {
     for (const c of this.a.datos.clis) if (c.pase) await deleteDoc(doc(db, 'pases', c.pase)).catch(() => {});
     for (const c of [...COLS, 'saldos', 'fotos']) {
-      const s = await getDocs(this.ref(c));
+      const s = await getDocs(this.ref(c)).catch(e => { if (c !== 'provs' && c !== 'pedidos') throw e; });
+      if (!s) continue; // con las reglas viejas no hay proveedores ni pedidos que borrar
       for (let k = 0; k < s.docs.length; k += 300) { const b = writeBatch(db); s.docs.slice(k, k + 300).forEach(d => b.delete(d.ref)); await b.commit(); }
     }
   },

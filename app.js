@@ -32,12 +32,12 @@ const dibujo = (c, k = '') => `<svg class="${k}" viewBox="0 0 113 60" preserveAs
 function ejemplo() {
   const l = [], P = {}, G = 'Golosinas y snacks';
   const poner = (i, d) => { P[i] = d; l.push(['prods', i, d]); };
-  [['Gaseosa cola 500 ml','Bebidas',900,1500,24,6],['Gaseosa cola 2,25 l','Bebidas',2300,3600,10,4],['Agua mineral 500 ml','Bebidas',500,1000,30,8],
+  [['Gaseosa cola 500 ml','Bebidas',900,1500,24,6],['Gaseosa cola 2,25 l','Bebidas',2300,3600,4,4],['Agua mineral 500 ml','Bebidas',500,1000,30,8],
     ['Cerveza lata 473 ml','Bebidas',1300,2100,18,6],['Papas fritas 85 g',G,1400,2300,12,5],['Alfajor triple',G,750,1300,36,10],
     ['Chocolate con leche 25 g',G,700,1200,3,8],['Chicles menta',G,300,600,40,10],['Yerba mate 500 g','Almacén',2200,3300,9,4],
     ['Azúcar 1 kg','Almacén',950,1500,14,5],['Fideos tirabuzón 500 g','Almacén',900,1450,16,6],['Leche entera 1 l','Almacén',1250,1800,2,6],
-    ['Galletitas de agua x3','Almacén',1300,2000,11,4]
-  ].forEach((p, i) => { const b = '2000000000' + (i + 11); poner('p' + i, {cod: b + control(b), nom: p[0], rub: p[1], costo: p[2], precio: p[3], base: p[4], min: p[5]}); });
+    ['Galletitas de agua x3','Almacén',1300,2000,4,4]
+  ].forEach((p, i) => { const b = '2000000000' + (i + 11); poner('p' + i, {cod: b + control(b), nom: p[0], rub: p[1], costo: p[2], precio: p[3], base: p[4], min: p[5], prov: p[1] === 'Bebidas' ? 'd2' : 'd1', bulto: p[5] >= 6 ? 6 : 1}); });
   poner('s1', {cod: '', nom: 'Pan', rub: 'Almacén', costo: 1500, precio: 2600, base: 6, min: 2, kg: true, rapido: true});
   poner('s2', {cod: '', nom: 'Jamón cocido', rub: 'Almacén', costo: 9500, precio: 15000, base: 3.2, min: 1, kg: true, rapido: true});
   poner('s3', {cod: '', nom: 'Queso cremoso', rub: 'Almacén', costo: 6800, precio: 10500, base: 4.5, min: 1, kg: true, rapido: true});
@@ -53,7 +53,8 @@ function ejemplo() {
   v(82, 'fiado', [['p11', 2], ['s2', .2]], 'c1'); v(47, 'debito', [['p1', 1], ['p3', 4]], '', 1); v(15, 'efectivo', [['p5', 3], ['s4', 5]]);
   l.push(['clis', 'c1', {nom: 'Marta, 3.º B', tel: '', ini: 8400, cod: 'MAR482', acepta: ya, alta: ya}], ['clis', 'c3', {nom: 'Raúl', tel: '', ini: 0, cod: 'RAU175', padrino: 'c1', acepta: ya, alta: ya}], ['clis', 'c2', {nom: 'Taller de la esquina', tel: '', ini: 15200}],
     ['movs', 'e90', {t: 'puntos', fecha: ya, total: 0, items: [], cli: 'c1', pts: 64, por: 'De ejemplo'}], ['movs', 'e91', {t: 'puntos', fecha: ya, total: 0, items: [], cli: 'c3', pts: 12, por: 'De ejemplo'}],
-    ['config', 'gastos', {...GASTOS_EJEMPLO}], ['config', 'club', {...Club.BASE, premios: [{id: 'p5', p: 65}]}],
+    ['provs', 'd1', {nom: 'Distribuidora (ejemplo)', tel: '', mail: '', dias: [2, 5], min: 0, max: 0}], ['provs', 'd2', {nom: 'Bebidas (ejemplo)', tel: '', mail: '', dias: [4], min: 0, max: 0}],
+    ['config', 'compras', {...Compras.BASE, activo: true}], ['config', 'gastos', {...GASTOS_EJEMPLO}], ['config', 'club', {...Club.BASE, premios: [{id: 'p5', p: 65}]}],
     ['cajas', 'ej', {num: 2, nom: 'Caja 2 (ejemplo)', cajero: 'Caro', fondo: 20000, apertura: ya - 240 * escala * 6e4}],
     ['cajas', 'ej3', {num: 3, nom: 'Caja 3 (ejemplo)', cajero: 'Nico', fondo: 15000, apertura: ya - 200 * escala * 6e4}]);
   return l;
@@ -364,6 +365,7 @@ function pintarProductos() {
   $('productos').innerHTML = `<div class="cab"><h2>Productos</h2><button class="pri" data-a="nuevo" data-v="">Agregar</button></div>
   ${lados()}
   <div class="botones"><button class="sec" data-a="ingreso">Ingresar mercadería</button>${controlo() ? '<button class="sec" data-a="masivo">Cargar muchos juntos</button><button class="sec" data-a="aumento">Aumentar precios</button><button class="sec" data-a="ganancias">DOMino Ganancias</button>' : ''}</div>
+  ${enCamino().length ? `<button class="sec" data-a="recibir" data-v="">${enCamino().length === 1 ? `Recibir el pedido de ${esc(enCamino()[0].nom)}` : `Recibir pedidos (${enCamino().length})`}</button>` : ''}
   <input id="filtro" type="search" placeholder="Buscar producto o rubro" aria-label="Buscar producto o rubro" value="${esc(filtro)}">
   ${poco.length ? `<button class="sec" data-a="poco" aria-pressed="${soloPoco}">${soloPoco ? 'Ver todos los productos' : poco.length === 1 ? 'Hay 1 producto por reponer' : `Hay ${poco.length} productos por reponer`}</button>` : ''}
   <ul class="lista">${l.map(p => `<li><button class="fila" data-a="editar" data-v="${esc(p.id)}">${foto(p) ? `<img src="${esc(foto(p))}" alt="" loading="lazy">` : `<i class="mini" aria-hidden="true">${esc(p.nom[0])}</i>`}<span><b>${esc(p.nom)}</b><span class="sv">${esc(p.rub)}</span></span>
@@ -406,6 +408,7 @@ function editar2(p, cod = '', deEscaneo) {
   <div class="dos"><label>Stock<input name="stock" inputmode="decimal" value="${n ? '' : campo(stock(p))}"></label><label>Avisar si quedan<input name="min" inputmode="decimal" value="${campo(p.min)}"></label></div>
   <div class="dos"><label>Rubro<input name="rub" list="rubros" value="${esc(p.rub)}"></label><datalist id="rubros">${rubros.map(r => `<option value="${esc(r)}">`).join('')}</datalist>
   <label>Se vende por<select name="kg"><option value="">Unidad</option><option value="1" ${p.kg ? 'selected' : ''}>Peso (kg)</option></select></label></div>
+  ${S.provs.length && controlo() ? `<div class="dos"><label>Proveedor<select name="prov"><option value="">Sin proveedor</option>${proveedores().map(x => `<option value="${esc(x.id)}" ${p.prov === x.id ? 'selected' : ''}>${esc(x.nom)}</option>`).join('')}</select></label><label>Se compra de a<input name="bulto" inputmode="decimal" placeholder="1" value="${p.bulto ? campo(p.bulto) : ''}"></label></div>` : ''}
   <label>Código de barras<input name="cod" inputmode="numeric" value="${esc(p.cod)}" placeholder="Vacío si no tiene"></label>
   <label class="tilde"><input type="checkbox" name="rapido" ${p.rapido ? 'checked' : ''}> Mostrar en los botones rápidos de la venta</label></div>
   <div class="botones"><button type="button" class="sec" data-a="cerrar">Cancelar</button><button class="pri">${deEscaneo ? 'Guardar y agregar' : 'Guardar'}</button></div></form>`,
@@ -417,6 +420,7 @@ function editar2(p, cod = '', deEscaneo) {
     const hay = numero(f.stock), i = p.id || id('n');
     d.base = n ? hay : hay === stock(p) ? p.base : +(hay + (gastado[p.id] || 0)).toFixed(3); // solo si lo cambió a mano
     if (p.foto) d.foto = p.foto;
+    d.prov = f.prov ?? p.prov ?? ''; d.bulto = 'bulto' in f ? Math.max(0, numero(f.bulto)) : p.bulto || 0;
     if (fotoNueva) try { d.foto = Almacen.assets ? (await Almacen.assets.upload(fotoNueva)).id : await aTexto(fotoNueva); } catch (e) { console.error(e); avisar('No se pudo guardar la foto. El producto sí.'); }
     poner('prods', i, d); cerrar(); $('buscar').value = ''; buscar();
     if (deEscaneo) agregar({...d, id: i}); else avisar('Producto guardado.');
@@ -672,6 +676,178 @@ function panelClub(v) {
   <ul class="lista">${top.map(([i, n]) => `<li><button class="fila" data-a="cliente" data-v="${esc(i)}"><span><b>${esc(cli(i).nom)}</b></span><span class="der num">${n} ${n === 1 ? 'compra' : 'compras'}</span></button></li>`).join('')}</ul></div>`;
 }
 
+/* ---------- Pedidos a proveedores ---------- */
+const compras = () => ({...Compras.BASE, ...S.config.find(c => c.id === 'compras')});
+const prov = i => S.provs.find(x => x.id === i);
+const proveedores = () => [...S.provs].sort((a, b) => a.nom.localeCompare(b.nom, 'es'));
+const enCamino = () => S.pedidos.filter(x => x.estado === 'enviado').sort((a, b) => a.fecha - b.fecha);
+const nProd = n => n === 1 ? '1 producto' : `${n} productos`;
+// Lo que falta de cada proveedor. Lo que ya está pedido no se vuelve a pedir hasta que llegue.
+function porPedir() {
+  const C = compras(), r = Compras.ritmo(S.movs), pedido = new Set(enCamino().flatMap(x => x.items.map(i => i.id))), l = {};
+  for (const p of S.prods) if (!pedido.has(p.id)) (l[prov(p.prov) ? p.prov : ''] ||= []).push({p, hay: stock(p), porDia: r[p.id] || 0});
+  return {sin: (l[''] || []).filter(x => Compras.falta(x.p, x.hay, x.porDia)).length, provs: proveedores().map(x => ({x, ...Compras.armar(l[x.id] || [], C, x)})).filter(x => x.items.length)};
+}
+const costoDe = l => suma(l, i => i.q * i.costo);
+function panelCompras() {
+  if (!compras().activo) return '';
+  const {sin, provs} = porPedir(), van = enCamino(), listos = provs.filter(x => x.listo), esperan = provs.filter(x => !x.listo);
+  const fila = (a, v, t, s, der) => `<li><button class="fila" data-a="${a}" data-v="${esc(v)}"><span><b>${esc(t)}</b><span class="sv">${s}</span></span><span class="der num">${der}</span></button></li>`;
+  const junta = (...l) => l.filter(Boolean).join('. ');
+  return `<div class="ancho"><div class="cab"><h3>Pedidos a proveedores</h3><button class="sec" data-a="compras">Configurar</button></div><ul class="lista">
+  ${listos.map(o => fila('pedir', o.x.id, o.x.nom, junta(nProd(o.items.length), Compras.visita(o.x.dias)), `${costoDe(o.items) ? pesos(costoDe(o.items)) : ''}<small><span class="mas">Ver y mandar</span></small>`)).join('')}
+  ${esperan.map(o => fila('pedir', o.x.id, o.x.nom, junta(`${o.items.length === 1 ? 'Va' : 'Van'} ${o.items.length} de ${nProd(o.min)}`, Compras.visita(o.x.dias)), '<span class="mas">Pedir igual</span>')).join('')}
+  ${van.map(o => fila('recibir', o.id, o.nom, `En camino, pedido el ${dia(o.fecha)}. ${nProd(o.items.length)}`, '<span class="mas">Recibir</span>')).join('')}
+  ${sin ? fila('compras', '', `${nProd(sin)} sin proveedor`, 'Por reponer, pero no sé a quién pedirlos', '<span class="mas">Elegir</span>') : ''}
+  ${provs.length || van.length || sin ? '' : `<li class="vacio" style="color:var(--sv)">${S.provs.length ? 'No falta nada por ahora.' : 'Cargá tus proveedores en Configurar y los pedidos se arman solos.'}</li>`}</ul></div>`;
+}
+function abrirCompras() {
+  const C = compras(), nuevo = !S.config.some(c => c.id === 'compras'), num = (n, t) => `<label>${t}<input name="${n}" inputmode="numeric" required value="${C[n]}"></label>`;
+  const de = i => S.prods.filter(p => p.prov === i).length;
+  abrir(`<form id="fcompras"><h2>Pedidos a proveedores</h2><label class="tilde"><input type="checkbox" name="activo" ${C.activo || nuevo ? 'checked' : ''}><span>Armar los pedidos solos cuando baja el stock</span></label>
+  <p class="sv">La caja junta lo que falta de cada proveedor. Nada se manda hasta que vos lo revisás.</p>
+  <h3>Cuántos productos lleva un pedido</h3><div class="dos">${num('min', 'Mínimo')}${num('max', 'Máximo')}</div><p class="sv">Con menos del mínimo te espera, y podés tocar «Pedir igual». Lo que pasa del máximo queda para el próximo.</p>
+  ${num('cubre', 'Comprar para cuántos días')}
+  <label>Tu mail, para que te contesten<input name="mail" type="email" autocomplete="email" value="${esc(C.mail || (nuevo && NUBE?.cuenta) || '')}"></label>
+  <h3>Proveedores</h3><ul class="lista">${proveedores().map(x => `<li><button type="button" class="fila" data-a="prov" data-v="${esc(x.id)}"><span><b>${esc(x.nom)}</b><span class="sv">${nProd(de(x.id))}</span></span><span class="der"><span class="mas">Cambiar</span></span></button></li>`).join('') || '<li class="sv">Todavía no cargaste ninguno.</li>'}</ul>
+  <button type="button" class="sec" data-a="prov" data-v="">Agregar proveedor</button>
+  <div class="botones"><button type="button" class="sec" data-a="cerrar">Cancelar</button><button class="pri">Guardar</button></div></form>`,
+  f => { if (guardarCompras(f)) { cerrar(); avisar(f.activo ? 'Listo. Los pedidos aparecen en Control.' : 'Guardado. Los pedidos quedan apagados.'); } });
+}
+function guardarCompras(f) {
+  const n = k => Math.round(numero(f[k])), d = {activo: !!f.activo, min: n('min'), max: n('max'), cubre: n('cubre'), mail: f.mail.trim()};
+  if (!(d.min > 0 && d.cubre > 0)) return avisar('El mínimo y los días tienen que ser mayores que cero.');
+  if (d.max < d.min) return avisar('El máximo no puede ser menor que el mínimo.');
+  if (d.mail && !mailBien(d.mail)) return avisar('Revisá el mail.');
+  poner('config', 'compras', d); return true;
+}
+function abrirProv(i) {
+  const x = prov(i) || {nom: '', tel: '', mail: '', dias: [], min: 0, max: 0}, C = compras();
+  abrir(`<form><h2>${i ? esc(x.nom) : 'Proveedor nuevo'}</h2><label>Nombre<input name="nom" required maxlength="60" autocomplete="off" value="${esc(x.nom)}" ${i ? '' : 'autofocus'}></label>
+  <label>WhatsApp<input name="tel" type="tel" autocomplete="off" value="${esc(x.tel)}"></label><label>Mail<input name="mail" type="email" autocomplete="off" value="${esc(x.mail)}"></label>
+  <h3>Qué días pasa</h3><div class="rubsin">${[1, 2, 3, 4, 5, 6, 0].map(d => `<label class="tilde"><input type="checkbox" name="dias" value="${d}" ${x.dias.includes(d) ? 'checked' : ''}><span>${Compras.DIAS[d][0].toUpperCase() + Compras.DIAS[d].slice(1)}</span></label>`).join('')}</div>
+  <h3>Productos por pedido</h3><p class="sv">Solo si con este proveedor es distinto.</p><div class="dos"><label>Mínimo<input name="min" inputmode="numeric" placeholder="${C.min}" value="${x.min || ''}"></label><label>Máximo<input name="max" inputmode="numeric" placeholder="${C.max}" value="${x.max || ''}"></label></div>
+  <div class="botones"><button type="button" class="sec" data-a="compras">Volver</button><button class="pri">${i ? 'Guardar' : 'Guardar y elegir productos'}</button></div>
+  ${i ? `<button type="button" class="sec" data-a="prodsProv" data-v="${esc(i)}">Elegir qué productos trae</button><button type="button" class="peligro" data-a="borrarProv" data-v="${esc(i)}">Borrar a este proveedor</button>` : ''}</form>`,
+  async (f, form) => {
+    const n = k => Math.max(0, Math.round(numero(f[k]))), d = {nom: f.nom.trim(), tel: f.tel.trim(), mail: f.mail.trim(), min: n('min'), max: n('max'), dias: new FormData(form).getAll('dias').map(Number)};
+    if (!d.nom) return avisar('Falta el nombre.');
+    if (d.mail && !mailBien(d.mail)) return avisar('Revisá el mail.');
+    if (d.max && d.max < (d.min || C.min)) return avisar('El máximo no puede ser menor que el mínimo.');
+    const k = i || id('d'); poner('provs', k, d);
+    for (let j = 0; prov(k)?.nom !== d.nom && j < 60; j++) await new Promise(r => setTimeout(r, 50));
+    if (!prov(k)) return;
+    i ? abrirCompras() : elegirProds(k); avisar('Proveedor guardado.');
+  });
+}
+function elegirProds(i) {
+  const x = prov(i), g = {}; for (const p of [...S.prods].sort((a, b) => a.nom.localeCompare(b.nom, 'es'))) (g[p.rub] ||= []).push(p);
+  abrir(`<form><h2 tabindex="-1" autofocus>Qué trae ${esc(x.nom)}</h2><p class="sv">Tocá un rubro para ver sus productos.</p>
+  ${S.prods.length > 12 ? '<input id="bprov" type="search" placeholder="Buscar producto" aria-label="Buscar producto" autocomplete="off">' : ''}
+  <div class="traen">${Object.entries(g).sort((a, b) => a[0].localeCompare(b[0], 'es')).map(([r, l]) => { const n = l.filter(p => p.prov === i).length; return `<details><summary><b>${esc(r)}</b><span class="sv num">${n} de ${l.length}</span></summary><label class="tilde"><input type="checkbox" data-rubro ${n === l.length ? 'checked' : ''}><span>Todo el rubro</span></label>${l.map(p => { const o = p.prov !== i && prov(p.prov); return `<label class="tilde" data-n="${esc(sinTilde(p.nom))}"><input type="checkbox" name="p" value="${esc(p.id)}" ${p.prov === i ? 'checked' : ''}><span>${esc(p.nom)}${o ? `<small class="sv">Hoy lo trae ${esc(o.nom)}</small>` : ''}</span></label>`; }).join('')}</details>`; }).join('') || '<p class="sv">Todavía no hay productos cargados.</p>'}</div>
+  <div class="botones"><button type="button" class="sec" data-a="prov" data-v="${esc(i)}">Volver</button><button class="pri">Guardar</button></div></form>`,
+  async (f, form) => {
+    const si = new Set(new FormData(form).getAll('p')), l = S.prods.filter(p => si.has(p.id) !== (p.prov === i)).map(({id: k, ...p}) => ['prods', k, {...p, prov: si.has(k) ? i : ''}]);
+    if (l.length) await Almacen.varios(l);
+    for (let j = 0; l.some(([, k, d]) => prod(k) && prod(k).prov !== d.prov) && j < 60; j++) await new Promise(r => setTimeout(r, 50));
+    abrirCompras(); avisar(`${x.nom}: ${nProd(si.size)}.`);
+  });
+}
+function filtrarProv(q) {
+  q = sinTilde(q.trim());
+  $('dlg').querySelectorAll('.traen details').forEach(d => { let n = 0; d.querySelectorAll('[data-n]').forEach(l => { l.hidden = !!q && !l.dataset.n.includes(q); n += !l.hidden; }); d.hidden = !n; d.open = !!q; });
+}
+// El pedido que se está revisando. Recién se guarda cuando se manda.
+let pedido;
+function pedir(i) {
+  const x = prov(i), o = porPedir().provs.find(y => y.x.id === i); if (!x || !o) return avisar('Ya no falta nada de este proveedor.');
+  pedido = {id: id('o'), prov: i, items: o.items, quedan: o.quedan, max: o.max, nota: ''}; pintarPedido();
+}
+function pintarPedido() {
+  const x = prov(pedido.prov), otros = S.prods.filter(p => p.prov === x.id && !pedido.items.some(i => i.id === p.id)).sort((a, b) => a.nom.localeCompare(b.nom, 'es'));
+  abrir(`<form id="fpedido"><h2 tabindex="-1" autofocus>Pedido para ${esc(x.nom)}</h2>${Compras.visita(x.dias) ? `<p class="sv">${Compras.visita(x.dias)}.</p>` : ''}
+  <ul class="lista cuanto">${pedido.items.map(i => { const p = prod(i.id); return `<li><label><span><b>${esc(i.nom)}</b><span class="sv num">${p ? `Quedan ${cant(stock(p))} ${uni(p)}` : ''}${p?.bulto > 1 ? `, viene de a ${cant(p.bulto)}` : ''}</span></span><input name="q-${esc(i.id)}" inputmode="decimal" value="${campo(i.q)}" aria-label="Cantidad de ${esc(i.nom)}"><i>${i.kg ? 'kg' : 'u.'}</i></label></li>`; }).join('')}</ul>
+  <p class="sv">Poné 0 en lo que no quieras pedir.${pedido.quedan ? ` Por el máximo de ${pedido.max}, ${pedido.quedan === 1 ? 'queda 1 producto' : `quedan ${pedido.quedan} productos`} para el próximo.` : ''}</p>
+  ${otros.length ? `<label>Sumar otro producto<select id="sumarp"><option value="">Elegir</option>${otros.map(p => `<option value="${esc(p.id)}">${esc(p.nom)}</option>`).join('')}</select></label>` : ''}
+  <label>Nota para el proveedor<input name="nota" maxlength="200" autocomplete="off" value="${esc(pedido.nota)}"></label><p class="panel num" id="sumap" role="status"></p>
+  <button type="button" class="${x.mail && !x.tel ? 'sec' : 'pri'}" data-a="pedidoWa">Mandar por WhatsApp</button>${x.mail ? `<button type="button" class="${x.tel ? 'sec' : 'pri'}" data-a="pedidoMail">Mandar por mail</button>` : ''}
+  <button type="button" class="sec" data-a="cerrar">Ahora no</button></form>`, () => {});
+  verPedido();
+}
+function leerPedido() {
+  const f = Object.fromEntries(new FormData($('fpedido')));
+  pedido.nota = f.nota.trim(); for (const i of pedido.items) i.q = Math.max(0, numero(f['q-' + i.id]));
+  return pedido.items.filter(i => i.q > 0);
+}
+function verPedido() {
+  const l = leerPedido(), sin = l.filter(i => !i.costo).length, t = costoDe(l);
+  $('sumap').textContent = !l.length ? 'El pedido está vacío.' : `${nProd(l.length)}${t ? `, unos ${pesos(t)} según tus costos` : ''}${sin && t ? `. Falta el costo de ${sin}` : ''}.`;
+}
+function sumarAlPedido(i) {
+  const p = prod(i); if (!p) return;
+  leerPedido(); pedido.items.push({id: p.id, nom: p.nom, kg: !!p.kg, costo: p.costo, q: Compras.cuanto(p, stock(p), Compras.ritmo(S.movs)[p.id] || 0, compras().cubre)}); pintarPedido();
+}
+function anotarPedido(por) { // queda en camino: no se vuelve a pedir lo mismo hasta recibirlo o cancelarlo
+  const items = leerPedido(); if (!items.length) { avisar('El pedido está vacío.'); return null; }
+  const d = {prov: pedido.prov, nom: prov(pedido.prov).nom, fecha: Date.now(), estado: 'enviado', por, quien: yo().nom, nota: pedido.nota, items};
+  poner('pedidos', pedido.id, d); return d;
+}
+const ERRORES_PEDIDO = {tope: 'Ya se mandaron todos los mails de hoy. Mandalo por WhatsApp.', repetido: 'Este pedido ya se mandó.', mail: 'Revisá el mail de este proveedor.', responder: 'Poné tu mail en Configurar, para que el proveedor te conteste.', permiso: 'Este equipo no tiene permiso para mandar mails.'};
+async function pedidoMail(b) {
+  const x = prov(pedido.prov), yoMail = compras().mail;
+  if (!NUBE || !window.CORREO) {
+    const d = anotarPedido('mail'); if (!d) return;
+    const a = document.createElement('a'); a.href = `mailto:${encodeURIComponent(x.mail).replace('%40', '@')}?subject=${encodeURIComponent('Pedido de ' + negocio())}&body=${encodeURIComponent(Compras.texto(negocio(), d).replace(/\*/g, ''))}`; a.click(); cerrar(); return avisar('Abrí tu mail con el pedido escrito. Quedó anotado en camino.');
+  }
+  if (!yoMail) return avisar(ERRORES_PEDIDO.responder);
+  if (!navigator.onLine) return avisar('Para mandar por mail hace falta internet.');
+  const este = pedido; if (!anotarPedido('mail')) return;
+  b.disabled = true; avisar('Mandando el pedido…'); let error = '';
+  try {
+    await NUBE.subido();
+    const r = await (await fetch(window.CORREO, {method: 'POST', body: JSON.stringify({ficha: await NUBE.ficha(), n: NUBE.negocio, ped: este.id})})).json();
+    if (!r.ok) error = ERRORES_PEDIDO[r.error] || 'No se pudo mandar por mail. Mandalo por WhatsApp.';
+  } catch (e) { console.error('pedido', e.code || e.message); error = 'No se pudo confirmar el envío. Revisá la conexión y probá de nuevo.'; }
+  b.disabled = false;
+  if (error) { poner('pedidos', este.id, null); return avisar(error); }
+  if (pedido === este) cerrar(); avisar(`Pedido mandado a ${x.mail}.`);
+}
+function recibir(i) {
+  const l = enCamino(), o = i ? l.find(x => x.id === i) : l.length === 1 && l[0];
+  if (!o) return l.length ? abrir(`<div class="in"><h2>¿Cuál llegó?</h2><ul class="lista">${l.map(x => `<li><button class="fila" data-a="recibir" data-v="${esc(x.id)}"><span><b>${esc(x.nom)}</b><span class="sv">Pedido el ${dia(x.fecha)}</span></span><span class="der num">${nProd(x.items.length)}</span></button></li>`).join('')}</ul><button class="sec" data-a="cerrar">Cerrar</button></div>`) : avisar('Ese pedido ya se recibió.');
+  abrir(`<form><h2 tabindex="-1" autofocus>Llegó de ${esc(o.nom)}</h2><p class="sv">Pedido el ${dia(o.fecha)}${o.quien ? ` por ${esc(o.quien)}` : ''}. Corregí lo que vino distinto y poné 0 en lo que no trajo.</p>
+  <ul class="lista cuanto">${o.items.map(x => `<li><label><span><b>${esc(x.nom)}</b><span class="sv num">Se pidieron ${cant(x.q)}</span></span><input name="q-${esc(x.id)}" inputmode="decimal" value="${campo(x.q)}" aria-label="Cuánto llegó de ${esc(x.nom)}"><i>${x.kg ? 'kg' : 'u.'}</i></label></li>`).join('')}</ul>
+  <div class="botones"><button type="button" class="sec" data-a="cerrar">Todavía no</button><button class="pri">Sumar al stock</button></div>
+  ${controlo() ? `<button type="button" class="peligro" data-a="cancelarPedido" data-v="${esc(o.id)}">Cancelar este pedido</button>` : ''}</form>`,
+  f => {
+    if (!enCamino().some(x => x.id === o.id)) { cerrar(); return avisar('Ese pedido ya se recibió en otro equipo.'); }
+    const llego = Object.fromEntries(o.items.map(x => [x.id, Math.max(0, numero(f['q-' + x.id]))])), items = o.items.filter(x => llego[x.id] && prod(x.id)).map(x => ({id: x.id, nom: x.nom, q: llego[x.id]}));
+    if (!items.length) return avisar('Si no llegó nada, dejalo en camino o cancelalo.');
+    const {id: k, ...d} = o, fecha = Date.now();
+    // el ingreso lleva el número del pedido: si dos equipos lo reciben a la vez, el servidor acepta uno solo
+    Almacen.varios([['movs', 'rec-' + k, {t: 'ingreso', fecha, total: 0, caja: L.caja, items}], ['pedidos', k, {...d, estado: 'recibido', llego, recibio: yo().nom, fechaRec: fecha}]]);
+    cerrar(); avisar(`Stock actualizado: ${nProd(items.length)}.`);
+  });
+}
+const ACOMPRAS = {
+  compras: abrirCompras, pedir, recibir, prodsProv: elegirProds,
+  prov(v) { const f = $('fcompras'); if (f && !guardarCompras(Object.fromEntries(new FormData(f)))) return; abrirProv(v); }, // lo escrito en la configuración no se pierde
+  borrarProv(v, b) {
+    if (enCamino().some(x => x.prov === v)) return avisar('Tiene un pedido en camino. Recibilo o cancelalo antes.');
+    if (!b.dataset.ok) { b.dataset.ok = 1; b.textContent = 'Sus productos quedan sin proveedor. Tocá de nuevo'; return; }
+    poner('provs', v, null); cerrar(); avisar('Proveedor borrado.');
+  },
+  pedidoWa() {
+    const x = prov(pedido.prov), d = anotarPedido('whatsapp'); if (!d) return;
+    window.open(enlaceWa(Compras.texto(negocio(), d), x.tel), '_blank', 'noopener'); cerrar(); avisar('Quedó anotado en camino. Si no lo mandaste, cancelalo.');
+  },
+  pedidoMail(v, b) { pedidoMail(b); },
+  cancelarPedido(v, b) {
+    if (!b.dataset.ok) { b.dataset.ok = 1; b.textContent = 'Avisale vos al proveedor. Tocá de nuevo para cancelarlo'; return; }
+    const {id: k, ...d} = S.pedidos.find(x => x.id === v); poner('pedidos', k, {...d, estado: 'cancelado'}); cerrar(); avisar('Pedido cancelado. Lo que falta vuelve a la lista.');
+  }
+};
+
 /* ---------- Ticket por mail ---------- */
 const ERRORES_MAIL = {venta: 'La venta todavía no llegó a la base. Esperá unos segundos y probá de nuevo.', mail: 'Revisá el mail de este cliente.', tope: 'Ya se mandaron todos los mails de hoy. Mandalo por WhatsApp.', repetido: 'Este ticket ya se mandó dos veces.', remitente: 'El envío de mails todavía no está bien configurado. Mandalo por WhatsApp.', permiso: 'Este equipo no tiene permiso para mandar mails.'};
 async function mandarMail(v) {
@@ -829,11 +1005,12 @@ function pintarControl() {
   ${falta <= 7 && !plan().pago ? `<div class="ancho panel cab"><span>${falta > 0 ? `Te ${falta === 1 ? 'queda 1 día' : `quedan ${falta} días`} de prueba.` : 'Terminó la prueba gratis. Tus datos siguen acá.'}</span><button class="sec" data-a="ir" data-v="ajustes">Ver planes</button></div>` : ''}
   <div class="ancho totales num"><div><span class="sv">Vendido entre todas las cajas</span><p class="grande">${pesos(t)}</p></div><div><strong>${v.length}</strong><span class="sv">${v.length === 1 ? 'venta' : 'ventas'}</span></div><div><strong>${pesos(v.length ? t / v.length : 0)}</strong><span class="sv">por venta, en promedio</span></div></div>
   ${pintarGanaste(v)}
+  ${panelCompras()}
   <div class="mitad"><div class="cab"><h3>Quién vendió</h3><div class="opc" role="group" aria-label="Agrupar">${[['caja', 'Por caja'], ['cajero', 'Por cajero']].map(([k, x]) => `<button data-a="por" data-v="${k}" aria-pressed="${por === k}">${x}</button>`).join('')}</div></div>
   <ul class="lista">${filas.map(f => { const c = por === 'caja' && caja(f.k); return `<li><button class="fila" data-a="detalle" data-v="${esc(f.k)}"><span><b>${esc(c ? c.nom : por === 'caja' ? 'Caja borrada' : f.k)}</b><span class="sv">${c ? `${c.cajero ? `${esc(c.cajero)}, desde las ${hora(c.apertura)}` : 'Cerrada'}` : [...new Set(f.l.map(m => caja(m.caja)?.nom))].filter(Boolean).map(esc).join(', ')}</span><span class="barra" style="display:block"><i style="width:${t ? f.t / t * 100 : 0}%"></i></span></span><span class="der num">${pesos(f.t)}<small>${f.l.length} ${f.l.length === 1 ? 'venta' : 'ventas'}</small></span></button></li>`; }).join('') || '<li class="vacio" style="color:var(--sv)">Todavía no hay cajas. Abrí este mismo enlace en otro equipo y entrá con un cajero.</li>'}</ul><h3 style="margin-top:26px">Cómo pagaron</h3>${barrasMedios(v)}</div>
   <div class="mitad"><h3>Últimas ventas, en vivo</h3><ul class="lista">${ult.map(m => filaVenta(m, true).replace('<li>', vistas && !vistas.has(m.id) ? '<li class="llega">' : '<li>')).join('') || '<li class="vacio" style="color:var(--sv)">Las ventas de cada caja aparecen acá solas.</li>'}</ul></div>
   <div class="mitad"><h3>Lo más vendido</h3><ul class="lista">${mas.map(([n, x]) => `<li class="ent num" style="padding:10px 0"><span>${esc(n)}</span><b>${pesos(x)}</b></li>`).join('') || '<li class="sv">Todavía nada.</li>'}</ul></div>
-  <div class="mitad"><h3>Para reponer</h3><ul class="lista">${poco.map(p => `<li class="ent num" style="padding:10px 0"><span>${esc(p.nom)}</span><b class="poco">${cant(stock(p))} ${uni(p)}</b></li>`).join('') || '<li class="sv">Nada por ahora.</li>'}</ul></div>
+  <div class="mitad"><h3>Para reponer</h3><ul class="lista">${poco.map(p => `<li class="ent num" style="padding:10px 0"><span>${esc(p.nom)}</span><b class="poco">${cant(stock(p))} ${uni(p)}</b></li>`).join('') || '<li class="sv">Nada por ahora.</li>'}</ul>${compras().activo ? '' : '<button class="sec" data-a="compras">Armar pedidos a proveedores</button>'}</div>
   ${panelClub(v)}
   <div class="ancho"><h3>Cierres de caja</h3><ul class="lista">${cierres.map(z => `<li class="ent num" style="padding:10px 0"><span>${esc(z.nom)}, ${esc(z.cajero)}<span class="sv" style="display:block">${dia(z.fecha)} ${hora(z.fecha)}, vendió ${pesos(+z.total || 0)}</span></span><b>${!+z.dif ? 'Justa' : z.dif > 0 ? 'Sobran ' + pesos(+z.dif) : 'Faltan ' + pesos(-z.dif)}</b></li>`).join('') || '<li class="sv">Cuando una caja cierra, aparece acá con lo que sobró o faltó.</li>'}</ul></div>
   <div class="ancho">${FIRMA}</div>`;
@@ -1006,6 +1183,8 @@ function restosEjemplo() {
     const x = S[c]?.find(y => y.id === i); if (!x) return false;
     if (c === 'prods') return x.nom === d.nom && x.cod === d.cod && x.precio === d.precio && x.costo === d.costo;
     if (c === 'clis') return !S.movs.some(m => m.cli === i && !/^e\d+$/.test(m.id));
+    if (c === 'provs') return x.nom === d.nom && !x.tel && !x.mail;
+    if (c === 'config' && i === 'compras') return !x.mail && !S.provs.some(y => !/^d[12]$/.test(y.id));
     if (c === 'config') return i === 'club' ? JSON.stringify(x.premios) === JSON.stringify(d.premios) : JSON.stringify(x.fijos) === JSON.stringify(d.fijos);
     if (c === 'cajas') return x.nom === d.nom && !S.movs.some(m => m.caja === i && !/^e\d+$/.test(m.id));
     return true;
@@ -1018,7 +1197,7 @@ function pintarAjustes() {
   ${NUBE?.rol === 'dueno' ? `<div class="mitad"><h3>Equipos vinculados</h3><p class="sv">Este entra con tu cuenta de Google. Los demás, con un código.</p>${NUBE.equipos.length ? `<ul class="lista">${NUBE.equipos.map(q => `<li class="ent" style="padding:10px 0;align-items:center"><span><b>${esc(q.nom)}</b><span class="sv" style="display:block">${q.rol === 'control' ? 'Controla' : 'Cobra'}, desde el ${dia(q.fecha)}</span></span><button class="sec" data-a="quitarEquipo" data-v="${esc(q.id)}">Quitar</button></li>`).join('')}</ul>` : ''}
     <div class="botones"><button class="pri" data-a="codigoCaja">Vincular otro para cobrar</button><button class="sec" data-a="codigoControl">Vincular otro para controlar</button></div></div>` : ''}
   <div class="mitad">${pintarPlanes()}</div>
-  <div class="mitad"><h3>Tu negocio</h3><label>Nombre, sale en el ticket<input id="negocio" value="${esc(negocio())}"></label><div class="botones"><button class="sec" data-a="gastos">Gastos fijos</button><button class="sec" data-a="ganancias">DOMino Ganancias</button></div><button class="sec" data-a="club">Clientes de la casa</button><p class="sv">Colores en este equipo</p>${colores()}</div>
+  <div class="mitad"><h3>Tu negocio</h3><label>Nombre, sale en el ticket<input id="negocio" value="${esc(negocio())}"></label><div class="botones"><button class="sec" data-a="gastos">Gastos fijos</button><button class="sec" data-a="ganancias">DOMino Ganancias</button></div><div class="botones"><button class="sec" data-a="club">Clientes de la casa</button><button class="sec" data-a="compras">Pedidos a proveedores</button></div><p class="sv">Colores en este equipo</p>${colores()}</div>
   <div class="mitad"><h3>Tus datos</h3><div class="botones"><button class="sec" data-a="bajar" data-v="productos">Descargar productos</button><button class="sec" data-a="bajar" data-v="ventas">Descargar ventas</button></div>
   ${r ? '<button class="sec" data-a="borrarEjemplo">Borrar los datos de ejemplo</button><p class="sv">Se van los productos, ventas, clientes y cajas de muestra. Lo que cargaste vos queda.</p>' : ''}<button class="sec" data-a="codigos">Códigos para probar el lector</button><button class="sec peligro" data-a="borrarTodo">Borrar todo y empezar de cero</button></div>${FIRMA}`;
 }
@@ -1152,7 +1331,7 @@ const A = {
   poco() { soloPoco = !soloPoco; pintarProductos(); },
   ingreso() { modo = 'ingreso'; ir('vender'); },
   salirIngreso() { modo = 'venta'; pintarVenta(); },
-  cliente(v) { cliente(S.clis.find(c => c.id === v)); }, ...ACLUB,
+  cliente(v) { cliente(S.clis.find(c => c.id === v)); }, ...ACLUB, ...ACOMPRAS,
   codigos() {
     abrir(`<div class="in"><h2>Códigos para probar</h2><p class="sv">Abrí esta pantalla en la compu y apuntale con el celular. También podés escanear cualquier producto que tengas en casa.</p>
     <div class="codigos">${S.prods.filter(p => /^\d{13}$/.test(p.cod)).map(p => `<div>${dibujo(p.cod)}${esc(p.nom)}</div>`).join('')}</div><button class="pri" data-a="cerrar">Cerrar</button></div>`);
@@ -1228,6 +1407,8 @@ document.addEventListener('input', e => {
   else if (t.id === 'bsocio') $('lsocio').innerHTML = listaSocios(t.value);
   else if (t.id === 'bcli') $('lcli').innerHTML = listaClientes(t.value);
   else if (t.form?.id === 'fclub') verClub();
+  else if (t.form?.id === 'fpedido') verPedido();
+  else if (t.id === 'bprov') filtrarProv(t.value);
   else if (t.classList.contains('gv') || t.id === 'gdias') verGastoDia();
   else if (t.id === 'pegares') { const m = t.value.match(/Costos fijos por mes:\s*\$?\s*([\d.,]+)/i); if (m) { $('gastosl').innerHTML = filaGasto({n: 'Gastos fijos (de Ganancias)', v: numero(m[1])}); t.value = 'Listo, ya lo tomé'; t.blur(); verGastoDia(); } }
   else if (t.name === 'cod' && t.form?.nom && /^\d{8,14}$/.test(t.value)) completar(t.value);
@@ -1241,6 +1422,8 @@ document.addEventListener('change', async e => {
   if (t.id === 'negocio') poner('config', 'negocio', {nom: t.value.trim() || 'Mi negocio'});
   else if (t.id === 'rubcat') { rubCat = t.value; hasta = 60; pintarCatalogo(); }
   else if (t.id === 'vincular') { $('datosprod').hidden = !!t.value; $('datosprod').querySelectorAll('input,select').forEach(x => x.disabled = !!t.value); }
+  else if (t.id === 'sumarp') sumarAlPedido(t.value);
+  else if (t.dataset.rubro !== undefined) t.closest('details').querySelectorAll('[name=p]').forEach(x => { if (!x.closest('label').hidden) x.checked = t.checked; });
   else if (t.id === 'qcaja') $('qfondo').hidden = !!t.value;
   else if (t.id === 'fotop' && t.files[0]) try { fotoNueva = await achicar(t.files[0]); const i = new Image(); i.src = URL.createObjectURL(fotoNueva); i.alt = ''; $('verfoto').replaceChildren(i); } catch { avisar('No pude abrir esa foto. Probá con otra.'); }
   else if (t.id === 'mfile' && t.files[0]) { const b = await t.files[0].arrayBuffer(); let x = new TextDecoder().decode(b); if (x.includes('\uFFFD')) x = new TextDecoder('windows-1252').decode(b); $('mtxt').value = x.replace(/^\uFEFF/, ''); verMasivo(); }

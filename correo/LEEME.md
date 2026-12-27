@@ -1,6 +1,6 @@
-# Tickets por mail
+# Tickets y pedidos por mail
 
-`Codigo.gs` manda el ticket en PDF desde una cuenta de Gmail. Un Gmail común deja 100 destinatarios por día, sumando todos los comercios y cualquier otra app que mande desde la misma cuenta.
+`Codigo.gs` manda el ticket en PDF al cliente y el pedido al proveedor desde una cuenta de Gmail. El proveedor le contesta directo al mail del comercio. Un Gmail común deja 100 destinatarios por día, sumando todos los comercios y cualquier otra app que mande desde la misma cuenta.
 
 Los mails salen desde la dirección que dice `DESDE`. El proyecto puede estar en otra cuenta: se comparte con la de `DESDE` como **Editor** y los pasos 3 y 4 se hacen entrando con ella, en una ventana de incógnito. Si lo implementa otra cuenta, no manda nada.
 

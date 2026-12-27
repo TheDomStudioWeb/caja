@@ -293,3 +293,10 @@ textarea{width:100%;padding:12px 14px;border:1.5px solid var(--ln);border-radius
 .tarjeta main{max-width:460px;padding:20px 16px 24px;display:grid;gap:18px}
 @media(min-width:1000px){#fiado:not([hidden])>.ancho{grid-column:1/-1}.barracli .pri:only-child{flex:none}}
 .botones>:only-child{grid-column:1/-1}
+
+/* Pedidos a proveedores */
+.cuanto label{display:flex;align-items:center;gap:10px;padding:10px 0;margin:0;font-weight:400}.cuanto label>span{flex:1;min-width:0}.cuanto b,.cuanto .sv{display:block}
+.cuanto li{border-bottom:1px solid var(--ln)}.cuanto input{width:84px;flex:none;margin:0;text-align:right}.cuanto i{width:24px;font-style:normal;color:var(--sv)}
+.traen details{border-bottom:1px solid var(--ln)}.traen summary{min-height:50px;display:flex;align-items:center;justify-content:space-between;gap:12px;cursor:pointer}.traen small{display:block}
+.traen details[open]{padding-bottom:10px}.traen [hidden]{display:none}
+#dlg h2:focus{outline:0}
