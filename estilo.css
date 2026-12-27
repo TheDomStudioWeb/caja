@@ -300,3 +300,9 @@ textarea{width:100%;padding:12px 14px;border:1.5px solid var(--ln);border-radius
 .traen details{border-bottom:1px solid var(--ln)}.traen summary{min-height:50px;display:flex;align-items:center;justify-content:space-between;gap:12px;cursor:pointer}.traen small{display:block}
 .traen details[open]{padding-bottom:10px}.traen [hidden]{display:none}
 #dlg h2:focus{outline:0}
+
+/* Datos y logo del negocio */
+.logo{display:flex;flex-wrap:wrap;align-items:center;gap:10px}.logo .sec{min-height:44px;padding:10px 16px;cursor:pointer}
+#verlogo:empty{display:none}#verlogo img{display:block;max-width:180px;max-height:90px;border-radius:10px;background:#fff}
+.ficha img{width:auto;max-width:96px;height:48px;object-fit:contain;background:#fff}
+.color input{height:50px;padding:5px;cursor:pointer}

@@ -1,9 +1,10 @@
 // El ticket dibujado: la misma imagen se ve en pantalla, se manda y va adentro del PDF.
 const Ticket = {
-  async dibujar(t, borde) { // t: {negocio, cabeza[], filas[[a, b]], total, pie[[a, b]], cierre}
+  async dibujar(t, borde) { // t: {logo, negocio, cabeza[], filas[[a, b]], total, pie[[a, b]], cierre}
     const E = 2.4, W = 400, M = borde ? 22 : 0, X = M + 22, F = '"Spline Sans Mono",ui-monospace,monospace';
     try { await Promise.all([document.fonts.load(`400 15px ${F}`), document.fonts.load(`700 15px ${F}`)]); } catch {}
-    const c = document.createElement('canvas'), g = c.getContext('2d');
+    const c = document.createElement('canvas'), g = c.getContext('2d'); let logo = null;
+    if (t.logo) try { logo = new Image(); logo.src = t.logo; await logo.decode(); } catch { logo = null; } // sin logo el ticket sale igual
     const partir = (s, w) => { const l = ['']; for (const p of String(s).split(' ')) { const k = l.length - 1, u = l[k] ? l[k] + ' ' + p : p; g.measureText(u).width > w && l[k] ? l.push(p) : l[k] = u; } return l; };
     const pintar = real => {
       let y = M + 40;
@@ -14,6 +15,7 @@ const Ticket = {
         partir(a, W - 2 * X - der - 14).forEach((l, i) => { if (real) { g.textAlign = 'left'; g.fillText(l, X, y); if (!i) { g.textAlign = 'right'; g.fillText(b, W - X, y); } } y += n * 1.5; });
       };
       const raya = () => { if (real) { g.setLineDash([5, 4]); g.beginPath(); g.moveTo(X, y - 6); g.lineTo(W - X, y - 6); g.stroke(); } y += 16; };
+      if (logo) { const k = Math.min(200 / logo.naturalWidth, 92 / logo.naturalHeight), w = logo.naturalWidth * k, h = logo.naturalHeight * k; if (real) g.drawImage(logo, (W - w) / 2, y - 18, w, h); y += h + 14; }
       centro(t.negocio, 21, true); t.cabeza.forEach(s => centro(s, 13)); y += 6; raya();
       t.filas.forEach(f => fila(...f)); y += 4; raya(); y += 6; fila('Total', t.total, 25, true); t.pie.forEach(f => fila(...f)); y += 4; raya();
       t.cierre.forEach(s => centro(s, 13));

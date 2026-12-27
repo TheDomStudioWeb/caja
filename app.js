@@ -77,7 +77,7 @@ const miCaja = () => S.cajas.find(c => c.id === L.caja);
 const yo = () => S.users.find(u => u.id === L.usuario && u.activo !== false);
 const controlo = () => yo()?.rol === 'control';
 const enCaja = () => { const c = miCaja(); return c && c.cajero === yo()?.nom ? c : null; }; // la caja abierta por quien entró
-const negocio = () => S.config.find(c => c.id === 'negocio')?.nom || 'Mi negocio';
+const datosNeg = () => S.config.find(c => c.id === 'negocio') || {}, negocio = () => datosNeg().nom || 'Mi negocio';
 const lista = () => L[modo];
 const imp = r => Math.round(r.q * r.precio);
 const total = l => suma(l, imp);
@@ -316,7 +316,7 @@ function confirmar(f) {
 const caja = i => S.cajas.find(c => c.id === i);
 const nro = v => String(caja(v.caja)?.num || 0).padStart(2, '0') + '-' + String(v.n).padStart(6, '0');
 const renglonTxt = r => `${cant(r.q)}${r.kg ? ' kg' : ' x'} ${r.nom}`;
-const datosTicket = v => ({negocio: negocio(), cabeza: [`${dia(v.fecha)} ${hora(v.fecha)}`, `N.º ${nro(v)}`, ...(v.cajero ? [`Te atendió ${v.cajero}`] : [])],
+const datosTicket = v => ({logo: datosNeg().logo?.src, negocio: negocio(), cabeza: [...[datosNeg().dir, datosNeg().tel].filter(Boolean), `${dia(v.fecha)} ${hora(v.fecha)}`, `N.º ${nro(v)}`, ...(v.cajero ? [`Te atendió ${v.cajero}`] : [])],
   filas: [...v.items.map(r => [renglonTxt(r), pesos(imp(r))]), ...(v.canje ? [[`Clientes de la casa, ${v.canje.p} puntos`, pesos(-v.canje.d)]] : [])], total: pesos(v.total),
   pie: [[MEDIOS[v.medio] || '', v.con ? pesos(v.con) : ''], ...(v.con > v.total ? [['Vuelto', pesos(v.con - v.total)]] : [])], cierre: [...(v.pts || v.canje ? [`${v.pts ? `Sumaste ${v.pts} ${v.pts === 1 ? 'punto' : 'puntos'}. ` : ''}Tenés ${v.quedan}.`] : []), 'Documento no válido como factura', '¡Gracias por tu compra!']});
 function textoTicket(v) {
@@ -800,7 +800,7 @@ async function pedidoMail(b) {
   const x = prov(pedido.prov), yoMail = compras().mail || (leerPedido(), pedido.mio);
   if (!NUBE || !window.CORREO) {
     const d = anotarPedido('mail'); if (!d) return;
-    const a = document.createElement('a'); a.href = `mailto:${encodeURIComponent(x.mail).replace('%40', '@')}?subject=${encodeURIComponent('Pedido de ' + negocio())}&body=${encodeURIComponent(Compras.texto(negocio(), d).replace(/\*/g, ''))}`; a.click(); cerrar(); return avisar('Abrí tu mail con el pedido escrito. Quedó anotado en camino.');
+    const a = document.createElement('a'); a.href = `mailto:${encodeURIComponent(x.mail).replace('%40', '@')}?subject=${encodeURIComponent('Pedido de ' + negocio())}&body=${encodeURIComponent(Compras.texto(negocio(), d, datosNeg().dir).replace(/\*/g, ''))}`; a.click(); cerrar(); return avisar('Abrí tu mail con el pedido escrito. Quedó anotado en camino.');
   }
   if (!yoMail || !mailBien(yoMail)) { $('fpedido').mio?.focus(); return avisar('Poné tu mail, para que el proveedor te conteste.'); }
   if (!navigator.onLine) return avisar('Para mandar por mail hace falta internet.');
@@ -843,7 +843,7 @@ const ACOMPRAS = {
   },
   pedidoWa() {
     const x = prov(pedido.prov), d = anotarPedido('whatsapp'); if (!d) return;
-    window.open(enlaceWa(Compras.texto(negocio(), d), x.tel), '_blank', 'noopener'); cerrar(); avisar('Quedó anotado en camino. Si no lo mandaste, cancelalo.');
+    window.open(enlaceWa(Compras.texto(negocio(), d, datosNeg().dir), x.tel), '_blank', 'noopener'); cerrar(); avisar('Quedó anotado en camino. Si no lo mandaste, cancelalo.');
   },
   pedidoMail(v, b) { pedidoMail(b); },
   cancelarPedido(v, b) {
@@ -851,6 +851,30 @@ const ACOMPRAS = {
     const {id: k, ...d} = S.pedidos.find(x => x.id === v); poner('pedidos', k, {...d, estado: 'cancelado'}); cerrar(); avisar('Pedido cancelado. Lo que falta vuelve a la lista.');
   }
 };
+
+/* ---------- Datos y logo del negocio ---------- */
+let logoNuevo;
+function verLogo(l) { $('verlogo').innerHTML = l ? `<img src="${esc(l.src)}" alt="Logo de ${esc(negocio())}">` : ''; $('elegirlogo').textContent = l ? 'Cambiar logo' : 'Elegir logo'; $('sinlogo').hidden = !l; }
+function abrirNegocio() {
+  const n = datosNeg(); logoNuevo = n.logo || null;
+  abrir(`<form id="fnegocio"><h2 tabindex="-1" autofocus>Datos de tu negocio</h2>
+  <p class="sv">El logo, el nombre, la dirección y el teléfono salen en el ticket y en los pedidos a proveedores.</p>
+  <div class="logo"><div id="verlogo"></div><label class="sec"><span id="elegirlogo"></span><input type="file" id="flogo" accept="image/*" hidden></label><button type="button" class="sec" id="sinlogo" data-a="sinLogo">Quitar</button></div>
+  <label>Nombre<input name="nom" required maxlength="60" autocomplete="off" value="${esc(negocio())}"></label>
+  <label>Dirección<input name="dir" maxlength="80" autocomplete="off" value="${esc(n.dir || '')}"></label>
+  <label>WhatsApp o teléfono<input name="tel" type="tel" maxlength="30" autocomplete="off" value="${esc(n.tel || '')}"></label>
+  <label>CUIT, opcional<input name="cuit" inputmode="numeric" maxlength="13" autocomplete="off" value="${esc(n.cuit || '')}"></label><p class="sv">Sale únicamente en los pedidos, para que el proveedor te facture.</p>
+  <label class="color">Color de los pedidos por mail<input name="color" type="color" value="${esc(n.color || '#123a3b')}"></label>
+  <div class="botones"><button type="button" class="sec" data-a="cerrar">Cancelar</button><button class="pri">Guardar</button></div></form>`,
+  f => {
+    if (f.cuit.trim() && !Negocio.cuitBien(f.cuit)) return avisar('Revisá el CUIT: hay un número que no coincide.');
+    const {id: _, ...d} = datosNeg();
+    poner('config', 'negocio', {...d, nom: f.nom.trim() || 'Mi negocio', dir: f.dir.trim(), tel: f.tel.trim(), cuit: Negocio.cuit(f.cuit), color: Negocio.legible(f.color), logo: logoNuevo && {src: logoNuevo.src, w: logoNuevo.w, h: logoNuevo.h}});
+    cerrar(); $('neg').textContent = f.nom.trim(); avisar('Datos guardados.');
+  });
+  verLogo(logoNuevo);
+}
+const ANEGOCIO = {datosNegocio: abrirNegocio, sinLogo() { logoNuevo = null; $('flogo').value = ''; verLogo(null); }};
 
 /* ---------- Ticket por mail ---------- */
 const ERRORES_MAIL = {venta: 'La venta todavía no llegó a la base. Esperá unos segundos y probá de nuevo.', mail: 'Revisá el mail de este cliente.', tope: 'Ya se mandaron todos los mails de hoy. Mandalo por WhatsApp.', repetido: 'Este ticket ya se mandó dos veces.', remitente: 'El envío de mails todavía no está bien configurado. Mandalo por WhatsApp.', permiso: 'Este equipo no tiene permiso para mandar mails.'};
@@ -1202,7 +1226,7 @@ function pintarAjustes() {
   ${NUBE?.rol === 'dueno' ? `<div class="mitad"><h3>Equipos vinculados</h3><p class="sv">Este entra con tu cuenta de Google. Los demás, con un código.</p>${NUBE.equipos.length ? `<ul class="lista">${NUBE.equipos.map(q => `<li class="ent" style="padding:10px 0;align-items:center"><span><b>${esc(q.nom)}</b><span class="sv" style="display:block">${q.rol === 'control' ? 'Controla' : 'Cobra'}, desde el ${dia(q.fecha)}</span></span><button class="sec" data-a="quitarEquipo" data-v="${esc(q.id)}">Quitar</button></li>`).join('')}</ul>` : ''}
     <div class="botones"><button class="pri" data-a="codigoCaja">Vincular otro para cobrar</button><button class="sec" data-a="codigoControl">Vincular otro para controlar</button></div></div>` : ''}
   <div class="mitad">${pintarPlanes()}</div>
-  <div class="mitad"><h3>Tu negocio</h3><label>Nombre, sale en el ticket<input id="negocio" value="${esc(negocio())}"></label><div class="botones"><button class="sec" data-a="gastos">Gastos fijos</button><button class="sec" data-a="ganancias">DOMino Ganancias</button></div><div class="botones"><button class="sec" data-a="club">Clientes de la casa</button><button class="sec" data-a="compras">Pedidos a proveedores</button></div>${window.Nube ? '<div class="botones"><a class="sec" style="min-height:50px" href="manual.html" target="_blank" rel="noopener">Ver el manual</a><a class="sec" style="min-height:50px" href="manual-domino-caja.pdf" download>Descargar manual (PDF)</a></div>' : ''}<p class="sv">Colores en este equipo</p>${colores()}</div>
+  <div class="mitad"><h3>Tu negocio</h3><button class="fila ficha" data-a="datosNegocio">${datosNeg().logo ? `<img src="${esc(datosNeg().logo.src)}" alt="">` : ''}<span><b>${esc(negocio())}</b><span class="sv">${esc([datosNeg().dir, datosNeg().tel].filter(Boolean).join(', ') || 'Sumá tu logo, dirección y teléfono')}</span></span><span class="der"><span class="mas">Cambiar</span></span></button><div class="botones"><button class="sec" data-a="gastos">Gastos fijos</button><button class="sec" data-a="ganancias">DOMino Ganancias</button></div><div class="botones"><button class="sec" data-a="club">Clientes de la casa</button><button class="sec" data-a="compras">Pedidos a proveedores</button></div>${window.Nube ? '<div class="botones"><a class="sec" style="min-height:50px" href="manual.html" target="_blank" rel="noopener">Ver el manual</a><a class="sec" style="min-height:50px" href="manual-domino-caja.pdf" download>Descargar manual (PDF)</a></div>' : ''}<p class="sv">Colores en este equipo</p>${colores()}</div>
   <div class="mitad"><h3>Tus datos</h3><div class="botones"><button class="sec" data-a="bajar" data-v="productos">Descargar productos</button><button class="sec" data-a="bajar" data-v="ventas">Descargar ventas</button></div>
   ${r ? '<button class="sec" data-a="borrarEjemplo">Borrar los datos de ejemplo</button><p class="sv">Se van los productos, ventas, clientes y cajas de muestra. Lo que cargaste vos queda.</p>' : ''}<button class="sec" data-a="codigos">Códigos para probar el lector</button><button class="sec peligro" data-a="borrarTodo">Borrar todo y empezar de cero</button></div>${FIRMA}`;
 }
@@ -1336,7 +1360,7 @@ const A = {
   poco() { soloPoco = !soloPoco; pintarProductos(); },
   ingreso() { modo = 'ingreso'; ir('vender'); },
   salirIngreso() { modo = 'venta'; pintarVenta(); },
-  cliente(v) { cliente(S.clis.find(c => c.id === v)); }, ...ACLUB, ...ACOMPRAS,
+  cliente(v) { cliente(S.clis.find(c => c.id === v)); }, ...ACLUB, ...ACOMPRAS, ...ANEGOCIO,
   codigos() {
     abrir(`<div class="in"><h2>Códigos para probar</h2><p class="sv">Abrí esta pantalla en la compu y apuntale con el celular. También podés escanear cualquier producto que tengas en casa.</p>
     <div class="codigos">${S.prods.filter(p => /^\d{13}$/.test(p.cod)).map(p => `<div>${dibujo(p.cod)}${esc(p.nom)}</div>`).join('')}</div><button class="pri" data-a="cerrar">Cerrar</button></div>`);
@@ -1424,12 +1448,12 @@ document.addEventListener('input', e => {
 });
 document.addEventListener('change', async e => {
   const t = e.target;
-  if (t.id === 'negocio') poner('config', 'negocio', {nom: t.value.trim() || 'Mi negocio'});
-  else if (t.id === 'rubcat') { rubCat = t.value; hasta = 60; pintarCatalogo(); }
+  if (t.id === 'rubcat') { rubCat = t.value; hasta = 60; pintarCatalogo(); }
   else if (t.id === 'vincular') { $('datosprod').hidden = !!t.value; $('datosprod').querySelectorAll('input,select').forEach(x => x.disabled = !!t.value); }
   else if (t.id === 'sumarp') sumarAlPedido(t.value);
   else if (t.dataset.rubro !== undefined) t.closest('details').querySelectorAll('[name=p]').forEach(x => { if (!x.closest('label').hidden) x.checked = t.checked; });
   else if (t.id === 'qcaja') $('qfondo').hidden = !!t.value;
+  else if (t.id === 'flogo' && t.files[0]) try { logoNuevo = await Negocio.logo(t.files[0]); if ($('verlogo')) { verLogo(logoNuevo); if (logoNuevo.color) $('fnegocio').color.value = logoNuevo.color; } } catch { avisar('No pude abrir ese logo. Probá con una imagen PNG o JPG.'); }
   else if (t.id === 'fotop' && t.files[0]) try { fotoNueva = await achicar(t.files[0]); const i = new Image(); i.src = URL.createObjectURL(fotoNueva); i.alt = ''; $('verfoto').replaceChildren(i); } catch { avisar('No pude abrir esa foto. Probá con otra.'); }
   else if (t.id === 'mfile' && t.files[0]) { const b = await t.files[0].arrayBuffer(); let x = new TextDecoder().decode(b); if (x.includes('\uFFFD')) x = new TextDecoder('windows-1252').decode(b); $('mtxt').value = x.replace(/^\uFEFF/, ''); verMasivo(); }
 });

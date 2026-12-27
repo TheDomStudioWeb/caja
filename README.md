@@ -8,6 +8,7 @@ Desarrollado por The DOM Studio Web · WhatsApp 261-3431216 · thedomstudioweb@g
 - Página estática para GitHub Pages. No hay que compilar nada para publicarla, salvo si cambia `fuente/nube.js`.
 - `app.js`: pantallas. `almacen.js`: datos. `ticket.js`: comprobante. `lector.js` y `lector-datos.js`: lector de códigos (zxing-wasm, licencia MIT).
 - `club.js`: puntos de «Clientes de la casa». `pase.html`: la tarjeta que recibe el cliente por WhatsApp.
+- `negocio.js`: logo, color y CUIT del negocio.
 - `compras.js`: cuentas de los pedidos a proveedores.
 - `manual.html`: manual para el comercio, con las capturas adentro. `manual-domino-caja.pdf` es el mismo, para descargar o imprimir.
 - `correo/`: Apps Script que manda tickets y pedidos por mail. Su dirección va en `correo.js`.
