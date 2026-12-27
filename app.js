@@ -95,7 +95,9 @@ const stock = p => +(p.base - (gastado[p.id] || 0)).toFixed(3);
 const foto = p => !p?.foto ? '' : NUBE && !p.foto.startsWith('data:') ? NUBE.foto(p.foto) : p.foto.startsWith('data:image/') ? p.foto : /^\w+$/.test(p.foto) ? '/_blob/' + p.foto : '';
 
 let reloj;
-function avisar(t) { const a = $('aviso'); a.textContent = t; a.hidden = false; clearTimeout(reloj); reloj = setTimeout(() => a.hidden = true, 3200); }
+// Una ventana abierta tapa todo lo demás: el aviso tiene que volver a subir arriba de ella cada vez
+function subirAviso() { const a = $('aviso'); if (!a.showPopover) return; if (a.matches(':popover-open')) a.hidePopover(); a.showPopover(); }
+function avisar(t) { const a = $('aviso'); a.textContent = t; a.hidden = false; subirAviso(); clearTimeout(reloj); reloj = setTimeout(() => { a.hidden = true; if (a.hidePopover && a.matches(':popover-open')) a.hidePopover(); }, 3200 + t.length * 25); }
 
 /* ---------- Vender ---------- */
 function pintarVenta() {
@@ -257,7 +259,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && flu
 
 /* ---------- Ventanas ---------- */
 let alEnviar = null;
-function abrir(html, fn) { const d = $('dlg'); d.innerHTML = html; alEnviar = fn || null; if (!d.open) d.showModal(); d.scrollTop = 0; }
+function abrir(html, fn) { const d = $('dlg'); d.innerHTML = html; alEnviar = fn || null; if (!d.open) { d.showModal(); if (!$('aviso').hidden) subirAviso(); } d.scrollTop = 0; }
 function cerrar() { if ($('dlg').open) $('dlg').close(); }
 $('dlg').addEventListener('submit', e => { e.preventDefault(); alEnviar?.(Object.fromEntries(new FormData(e.target)), e.target); });
 $('dlg').addEventListener('click', e => { if (e.target === $('dlg')) cerrar(); });
@@ -856,12 +858,13 @@ async function mandarMail(v) {
     <div class="botones"><button type="button" class="sec" data-a="volverTicket">Volver</button><button class="pri">${NUBE && window.CORREO ? 'Mandar' : 'Guardar'}</button></div></form>`,
     async f => { const mail = f.mail.trim(); if (!mailBien(mail)) return avisar('Revisá el mail.'); const {id: i, ...d} = c; poner('clis', i, {...d, mail}); for (let k = 0; cli(i)?.mail !== mail && k < 60; k++) await new Promise(r => setTimeout(r, 50)); await verTicket(v); NUBE && window.CORREO ? mandarMail(v) : avisar('Mail guardado. Tocá «Mandar por mail».'); });
   if (!NUBE || !window.CORREO) { const a = document.createElement('a'); a.href = `mailto:${encodeURIComponent(c.mail).replace('%40', '@')}?subject=${encodeURIComponent('Tu ticket de ' + negocio())}&body=${encodeURIComponent(textoTicket(v).replace(/\*/g, ''))}`; return a.click(); }
-  avisar('Mandando el mail…'); const b = $('dlg').querySelector('[data-a=mail]'); if (b) b.disabled = true;
+  avisar('Mandando el mail…'); const b = $('dlg').querySelector('[data-a=mail]'); if (b) { b.disabled = true; b.textContent = 'Mandando el mail…'; } let listo = false;
   try {
     await NUBE.subido();
     const r = await (await fetch(window.CORREO, {method: 'POST', body: JSON.stringify({ficha: await NUBE.ficha(), n: NUBE.negocio, mov: v.id})})).json();
+    listo = !!r.ok;
     avisar(r.ok ? `Ticket mandado a ${c.mail}.` : ERRORES_MAIL[r.error] || 'No se pudo mandar. Probá de nuevo o usá WhatsApp.');
-  } catch (e) { console.error('mail', e.code || e.message); avisar('No se pudo mandar. Hace falta internet.'); } finally { if (b) b.disabled = false; }
+  } catch (e) { console.error('mail', e.code || e.message); avisar('No se pudo mandar. Hace falta internet.'); } finally { if (b) { b.disabled = false; b.textContent = listo ? 'Mail mandado. Mandar otra vez' : 'Mandar por mail'; } }
 }
 const ACLUB = {
   socio: elegirSocio, volverCobro: () => pintarCobro(), club: abrirClub,
