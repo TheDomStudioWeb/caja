@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="es-AR" data-e="papel">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>DOMino Caja: caja para kioscos y almacenes</title>
+<meta name="description" content="Escaneá con el celular, cobrá, controlá el stock y mirá cuánto ganaste. 30 días gratis.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Albert+Sans:wght@400;600;700;800&family=Outfit:wght@400;500;600;700&family=Rethink+Sans:wght@400;600;700&family=Spline+Sans+Mono:wght@400;700&display=swap">
+<meta name="theme-color" content="#123a3a">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="img/icono.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="img/icono-192.png">
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<header id="tope" hidden><button id="atras" data-a="atras" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H5M11 5.500L4.500 12l6.500 6.500"/></svg><span>Volver</span></button><div><b id="neg"></b><span id="quien"></span></div>
+<button id="bajustes" data-a="ir" data-v="ajustes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 4.500v5M9 14.500v5"/></svg><span>Ajustes</span></button>
+<button data-a="salir"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4H6a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h8M10 12h10M17 8.500l3.500 3.500-3.500 3.500"/></svg><span>Salir</span></button></header>
+<main>
+<h1 hidden>Caja para kioscos y almacenes</h1>
+<p id="cargando" class="vista sv">Conectando con los otros equipos…</p>
+<section id="inicio" class="vista" hidden></section>
+<section id="vender" hidden>
+  <div id="ingreso" hidden><span>Ingreso de mercadería: lo que escanees suma al stock</span><button data-a="salirIngreso">Salir</button></div>
+  <div id="izq">
+  <div id="cam">
+    <video id="video" playsinline muted hidden></video>
+    <div id="guia" hidden></div>
+    <div id="leido" role="status" hidden></div>
+    <button id="parar" data-a="parar" hidden>Apagar</button>
+    <button id="luz" data-a="luz" hidden>Linterna</button>
+    <button id="zoom" data-a="zoom" hidden>Acercar</button>
+    <div id="apagada">
+      <button class="pri" data-a="camara">Encender la cámara</button>
+      <p id="camtxt">Apuntá al código de barras y el producto entra solo.</p>
+      <label id="foto" hidden>Sacarle una foto al código<input id="fotoin" type="file" accept="image/*" capture="environment" hidden></label>
+    </div>
+  </div>
+  <div id="ranura"></div>
+  <div class="busca"><input id="buscar" type="search" placeholder="Buscar por nombre o código" aria-label="Buscar por nombre o código" autocomplete="off"></div>
+  <div id="hallados"></div>
+  <div id="sueltos" aria-label="Productos sin código"></div>
+  <div id="grilla"></div>
+  </div>
+  <div id="der">
+  <div id="hoja"><ul id="renglones"></ul></div>
+  <div id="pie"><div id="suma"><span id="sumatxt">Total</span><strong class="num" id="total">$0</strong></div>
+  <button class="pri" id="cobrar" data-a="cobrar">Cobrar</button></div>
+  </div>
+</section>
+<section id="productos" class="vista" hidden></section>
+<section id="fiado" class="vista" hidden></section>
+<section id="caja" class="vista" hidden></section>
+<section id="control" class="vista" hidden></section>
+<section id="ajustes" class="vista" hidden></section>
+</main>
+<nav aria-label="Secciones" hidden>
+<button data-a="ir" data-v="control" data-r="control"><svg viewBox="0 0 24 24"><path d="M4 20V11M10 20V4M16 20v-6M21 20H3"/></svg>Control</button>
+<button data-a="ir" data-v="vender" data-r="cajero control"><svg viewBox="0 0 24 24"><path d="M3 8V5a1 1 0 0 1 1-1h3M17 4h3a1 1 0 0 1 1 1v3M21 16v3a1 1 0 0 1-1 1h-3M7 20H4a1 1 0 0 1-1-1v-3M7 8v8M10.5 8v8M13 8v8M17 8v8"/></svg>Vender</button>
+<button data-a="ir" data-v="productos" data-r="cajero control"><svg viewBox="0 0 24 24"><path d="M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8"/></svg>Productos</button>
+<button data-a="ir" data-v="fiado" data-r="cajero control"><svg viewBox="0 0 24 24"><path d="M6 3h11a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6zM6 3a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2M9.500 8.500h6M9.500 12.500h4"/></svg>Fiado</button>
+<button data-a="ir" data-v="caja" data-r="cajero control"><svg viewBox="0 0 24 24"><path d="M3 11h18v8a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1zM5.500 11l1.500-7h10l1.500 7M10 15.500h4"/></svg>Caja</button>
+</nav>
+<dialog id="dlg"></dialog>
+<div id="impreso"></div>
+<div id="aviso" role="status" hidden></div>
+<script src="lector.js"></script>
+<script src="lector-datos.js"></script>
+<script src="nube.js"></script>
+<script src="almacen.js"></script>
+<script src="ticket.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
