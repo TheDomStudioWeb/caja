@@ -42,7 +42,7 @@ const Club = {
       ...(C.invita ? [`Si alguien nuevo dice tu código al anotarse, suman ${C.invita} puntos los dos después de ${this.COMPRAS} compras que sumen puntos, en días distintos. Tu propio número o alguien que ya es cliente no cuentan.`] : []),
       ...(C.cumple ? [`El mes de tu cumpleaños los puntos valen doble${C.regalo ? `, y si comprás ese día te regalan ${C.regalo}` : ''}.`] : []),
       C.vence ? `Los puntos duran ${C.vence} meses. Se usan primero los más viejos.` : 'Los puntos no vencen.',
-      `Tus datos los usa ${negocio} para los puntos y los tickets. Para corregirlos o borrarlos, pedilo en el mostrador.`];
+      `Tus datos los usa ${negocio} para los puntos. Para corregirlos o borrarlos, pedilo en el mostrador.`];
   },
   // d: {neg, nom, cod, p, vencen, trajo: [{nom, ok}], C, premios: [{nom, p}]}
   tarjeta(d) {

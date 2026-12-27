@@ -6,12 +6,12 @@ Desarrollado por The DOM Studio Web · WhatsApp 261-3431216 · thedomstudioweb@g
 
 ## Cómo está armada
 - Página estática para GitHub Pages. No hay que compilar nada para publicarla, salvo si cambia `fuente/nube.js`.
-- `app.js`: pantallas. `almacen.js`: datos. `ticket.js`: comprobante. `lector.js` y `lector-datos.js`: lector de códigos (zxing-wasm, licencia MIT).
+- `app.js`: pantallas. `almacen.js`: datos. `ticket.js`: comprobante, apagado hasta tener la factura de ARCA (`ENTREGAR` en `app.js`). `lector.js` y `lector-datos.js`: lector de códigos (zxing-wasm, licencia MIT).
 - `club.js`: puntos de «Clientes de la casa». `pase.html`: la tarjeta que recibe el cliente por WhatsApp.
 - `negocio.js`: logo, color y CUIT del negocio.
 - `compras.js`: cuentas de los pedidos a proveedores.
 - `manual.html`: manual para el comercio, con las capturas adentro. `manual-domino-caja.pdf` es el mismo, para descargar o imprimir.
-- `correo/`: Apps Script que manda tickets y pedidos por mail. Su dirección va en `correo.js`.
+- `correo/`: Apps Script que manda los pedidos por mail (los tickets, apagados). Su dirección va en `correo.js`.
 - `fuente/nube.js`: conexión con Firebase. Se compila a `nube.js` con `npm install` y `npm run armar`.
 - `firestore.rules`: reglas de la base. Se pegan en Firebase, Firestore, Reglas. **Sin ellas la app no puede leer ni guardar.**
 - `sw.js`: permite abrirla sin internet. Si se agregan o sacan archivos, cambiar el número de `CACHE`.
