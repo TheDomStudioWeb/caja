@@ -1,0 +1,80 @@
+rules_version = '2';
+// DOMino Caja. Cada negocio vive en negocios/{uid de la cuenta de Google del dueño}.
+// Los demás equipos entran como anónimos y se vinculan con un código que dura 20 minutos.
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function google() { return request.auth != null && request.auth.token.firebase.sign_in_provider == 'google.com'; }
+
+    match /codigos/{c} {
+      allow get: if request.auth != null;
+      allow create: if google()
+        && c.size() == 8
+        && request.resource.data.keys().hasOnly(['n', 'rol', 'vence'])
+        && request.resource.data.n == request.auth.uid
+        && request.resource.data.rol in ['caja', 'control']
+        && request.resource.data.vence is timestamp
+        && request.resource.data.vence <= request.time + duration.value(30, 'm');
+      allow delete: if google() && resource.data.n == request.auth.uid;
+    }
+
+    match /negocios/{n} {
+      function dueno() { return google() && request.auth.uid == n; }
+      function ruta() { return /databases/$(db)/documents/negocios/$(n)/equipos/$(request.auth.uid); }
+      function miembro() { return dueno() || (request.auth != null && exists(ruta())); }
+      function manda() { return dueno() || (request.auth != null && exists(ruta()) && get(ruta()).data.rol == 'control'); }
+      // 30 días gratis y 2 de margen para lo vendido sin internet. Después hace falta 'hasta', que se carga desde la consola.
+      function vigente() {
+        let g = get(/databases/$(db)/documents/negocios/$(n)).data;
+        return request.time < g.desde + duration.value(32, 'd') || ('hasta' in g && request.time < g.hasta);
+      }
+
+      allow get: if miembro();
+      allow create: if dueno() && request.resource.data.keys().hasOnly(['desde']) && request.resource.data.desde == request.time;
+
+      match /equipos/{u} {
+        function codigo() { return get(/databases/$(db)/documents/codigos/$(request.resource.data.codigo)).data; }
+        allow read: if manda() || (request.auth != null && request.auth.uid == u);
+        allow create: if request.auth != null && request.auth.uid == u
+          && request.resource.data.keys().hasOnly(['nom', 'rol', 'codigo', 'fecha'])
+          && request.resource.data.nom is string && request.resource.data.nom.size() <= 40
+          && codigo().n == n && codigo().vence > request.time && codigo().rol == request.resource.data.rol;
+        allow delete: if dueno() || (request.auth != null && request.auth.uid == u);
+      }
+
+      match /movs/{m} {
+        allow read: if miembro();
+        allow create: if miembro()
+          && request.resource.data.t in ['venta', 'ingreso', 'cobro']
+          && request.resource.data.total is number
+          && (request.resource.data.t != 'venta' || vigente());
+        // Una venta no se edita: solo se puede anular, y una sola vez
+        allow update: if miembro()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['anulada'])
+          && request.resource.data.anulada == true && !(resource.data.get('anulada', false));
+        allow delete: if manda();
+      }
+      match /cierres/{x} {
+        allow read, create: if miembro();
+        allow delete: if manda();
+      }
+      match /fotos/{x} {
+        allow read: if miembro();
+        allow create: if miembro() && request.resource.data.t is string && request.resource.data.t.size() < 200000;
+        allow delete: if manda();
+      }
+      match /users/{x} {
+        allow read: if miembro();
+        allow write: if manda();
+      }
+      match /config/{x} {
+        allow read: if manda();
+        allow get: if x == 'negocio' && miembro();
+        allow write: if manda();
+      }
+      match /{col}/{x} {
+        allow read, create, update: if col in ['prods', 'clis', 'cajas', 'saldos'] && miembro();
+        allow delete: if col in ['prods', 'clis', 'cajas', 'saldos'] && manda();
+      }
+    }
+  }
+}

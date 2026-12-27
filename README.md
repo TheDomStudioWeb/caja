@@ -1,1 +1,21 @@
-# caja
+# DOMino Caja
+
+Caja para kioscos y almacenes: el celular lee los códigos de barras, cobra, descuenta stock, anota fiado y muestra cuánto quedó de ganancia.
+
+Desarrollado por The DOM Studio Web · WhatsApp 261-3431216 · thedomstudioweb@gmail.com
+
+## Cómo está armada
+- Página estática para GitHub Pages. No hay que compilar nada para publicarla, salvo si cambia `fuente/nube.js`.
+- `app.js`: pantallas. `almacen.js`: datos. `ticket.js`: comprobante. `lector.js` y `lector-datos.js`: lector de códigos (zxing-wasm, licencia MIT).
+- `fuente/nube.js`: conexión con Firebase. Se compila a `nube.js` con `npm install` y `npm run armar`.
+- `firestore.rules`: reglas de la base. Se pegan en Firebase, Firestore, Reglas. **Sin ellas la app no puede leer ni guardar.**
+- `sw.js`: permite abrirla sin internet. Si se agregan o sacan archivos, cambiar el número de `CACHE`.
+- `?demo`: kiosco inventado que queda solo en el navegador.
+
+La clave `apiKey` de Firebase identifica al proyecto y es pública por diseño: los datos los protegen las reglas.
+
+## Pruebas de las reglas
+Con el emulador de Firestore corriendo en el puerto 8080: `npm run reglas`.
+
+## Datos de terceros
+`catalogo/`: Open Food Facts, Open Beauty Facts y Open Products Facts, licencia ODbL. Foto del acceso: Gustavo Fring, Pexels.

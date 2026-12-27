@@ -1,0 +1,149 @@
+// Conexión de DOMino Caja con Firebase. Se compila a nube.js con: npm run armar
+import {initializeApp} from 'firebase/app';
+import {initializeAuth, indexedDBLocalPersistence, browserLocalPersistence, browserPopupRedirectResolver, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signInWithCredential, signInAnonymously, signOut, connectAuthEmulator} from 'firebase/auth';
+import {initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, query, where, orderBy, limit, onSnapshot, getDoc, getDocFromCache, getDocs, setDoc, deleteDoc, writeBatch, increment, serverTimestamp, Timestamp, waitForPendingWrites, connectFirestoreEmulator} from 'firebase/firestore';
+
+const app = initializeApp({
+  apiKey: 'AIzaSyATCl2vzJ1ZYLmnO3LuF8KPitbM5Wihwlo', authDomain: 'domino-caja.firebaseapp.com', projectId: 'domino-caja',
+  storageBucket: 'domino-caja.firebasestorage.app', messagingSenderId: '1003426163471', appId: '1:1003426163471:web:856f9ff998dba41ed6ac7a'
+});
+const auth = initializeAuth(app, {persistence: [indexedDBLocalPersistence, browserLocalPersistence], popupRedirectResolver: browserPopupRedirectResolver});
+const db = initializeFirestore(app, {localCache: persistentLocalCache({tabManager: persistentMultipleTabManager()})});
+if (PRUEBA) { connectAuthEmulator(auth, 'http://127.0.0.1:9099', {disableWarnings: true}); connectFirestoreEmulator(db, '127.0.0.1', 8080); }
+
+const DIAS = 31, VINCULO = 'caja-vinculo', COLS = ['prods', 'clis', 'movs', 'cajas', 'cierres', 'config', 'users'];
+const LETRAS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // sin 0, O, 1, I ni L, que se confunden
+const nuevoCodigo = () => Array.from(crypto.getRandomValues(new Uint32Array(8)), n => LETRAS[n % LETRAS.length]).join('');
+const vinculo = () => { try { return JSON.parse(localStorage.getItem(VINCULO)); } catch { return null; } };
+const conTope = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(no, ms, {code: 'tiempo'}))]);
+
+window.Nube = {
+  negocio: '', rol: '', cuenta: '', equipos: [], fotos: {}, bajas: [], alSalir() {},
+  ref(c, i) { return i ? doc(db, 'negocios', this.negocio, c, i) : collection(db, 'negocios', this.negocio, c); },
+
+  // Devuelve true si este equipo ya tiene un negocio
+  async abrir(almacen) {
+    this.a = almacen;
+    const u = await new Promise(r => { const b = onAuthStateChanged(auth, x => { b(); r(x); }); });
+    const v = vinculo();
+    if (!u || (u.isAnonymous && !v)) return false;
+    this.negocio = u.isAnonymous ? v.n : u.uid; this.rol = u.isAnonymous ? v.rol : 'dueno'; this.cuenta = u.email || '';
+    await this.escuchar();
+    return !!this.negocio;
+  },
+  async google() {
+    PRUEBA && window.credencialDePrueba ? await signInWithCredential(auth, GoogleAuthProvider.credential(window.credencialDePrueba)) : await signInWithPopup(auth, new GoogleAuthProvider());
+    return this.abrir(this.a);
+  },
+  async vincular(codigo, nom) {
+    codigo = codigo.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (codigo.length !== 8) throw {code: 'codigo'};
+    if (!auth.currentUser?.isAnonymous) await signInAnonymously(auth);
+    const c = (await conTope(getDoc(doc(db, 'codigos', codigo)), 12000)).data();
+    if (!c || c.vence.toMillis() < Date.now()) throw {code: 'codigo'};
+    const yo = doc(db, 'negocios', c.n, 'equipos', auth.currentUser.uid);
+    await deleteDoc(yo).catch(() => {});
+    await conTope(setDoc(yo, {nom: nom.trim().slice(0, 40) || 'Equipo', rol: c.rol, codigo, fecha: Date.now()}), 12000);
+    localStorage.setItem(VINCULO, JSON.stringify({n: c.n, rol: c.rol}));
+    return this.abrir(this.a);
+  },
+  async codigo(rol) {
+    const c = nuevoCodigo();
+    await conTope(setDoc(doc(db, 'codigos', c), {n: this.negocio, rol, vence: Timestamp.fromMillis(Date.now() + 20 * 6e4)}), 12000);
+    return c;
+  },
+  quitarEquipo(i) { return deleteDoc(this.ref('equipos', i)); },
+  // Arranca los 30 días. La fecha la pone el servidor.
+  async estrenar() {
+    const r = doc(db, 'negocios', this.negocio);
+    if (!(await conTope(getDoc(r), 12000)).exists()) await conTope(setDoc(r, {desde: serverTimestamp()}), 12000);
+  },
+
+  escuchar() {
+    const D = this.a.datos, caja = this.rol === 'caja', extra = {};
+    this.a.saldos = {stock: {}, fiado: {}};
+    const poner = (c, l) => { D[c] = l.map(x => this.a.normal(c, x)); this.a.alCambiar(c); };
+    const armarConfig = () => poner('config', Object.values(extra).filter(Boolean));
+    const espera = [];
+    const oir = (q, fn) => espera.push(new Promise(listo => {
+      let hay = false;
+      this.bajas.push(onSnapshot(q, {includeMetadataChanges: false}, s => { fn(s); hay = true; if (!s.metadata.fromCache || !navigator.onLine) listo(); },
+        e => { console.error('leer', e.code); if (e.code === 'permission-denied') this.afuera(); listo(); }));
+      setTimeout(() => hay && listo(), 2500); setTimeout(listo, 12000);
+    }));
+    const docs = s => s.docs.map(d => ({...d.data(), id: d.id}));
+    for (const c of ['prods', 'clis', 'cajas', 'users']) oir(this.ref(c), s => poner(c, docs(s)));
+    oir(query(this.ref('movs'), where('fecha', '>', new Date().setHours(0, 0, 0, 0) - DIAS * 864e5)), s => poner('movs', docs(s)));
+    oir(query(this.ref('cierres'), orderBy('fecha', 'desc'), limit(30)), s => poner('cierres', docs(s)));
+    for (const c of caja ? ['negocio'] : ['negocio', 'gastos']) oir(this.ref('config', c), s => { extra[c] = s.exists() && {...s.data(), id: c}; armarConfig(); });
+    oir(doc(db, 'negocios', this.negocio), s => {
+      const g = s.data({serverTimestamps: 'estimate'});
+      extra.plan = g && {id: 'plan', desde: g.desde.toMillis(), pago: !!g.hasta && g.hasta.toMillis() > Date.now(), hasta: g.hasta?.toMillis() || 0}; armarConfig();
+    });
+    for (const k of ['stock', 'fiado']) oir(this.ref('saldos', k), s => { this.a.saldos[k] = s.data()?.d || {}; this.a.alCambiar('movs'); });
+    if (this.rol === 'dueno') oir(this.ref('equipos'), s => { this.equipos = docs(s).sort((a, b) => a.fecha - b.fecha); this.a.alCambiar('equipos'); });
+    else oir(this.ref('equipos', auth.currentUser.uid), s => { if (!s.exists() && !s.metadata.fromCache) this.afuera(); });
+    return Promise.all(espera);
+  },
+  // El dueño quitó este equipo
+  afuera() {
+    if (!this.negocio || this.rol === 'dueno') return this.a.alFallar();
+    this.olvidar(); localStorage.removeItem(VINCULO); this.alSalir('Este equipo ya no está vinculado. Pedí un código nuevo.');
+  },
+  olvidar() {
+    this.bajas.splice(0).forEach(f => f()); this.negocio = this.rol = this.cuenta = ''; this.equipos = []; this.fotos = {}; this.a.saldos = null;
+    for (const c of COLS) this.a.datos[c] = [];
+  },
+  // Antes de salir se sube lo que falte, para no perder ventas hechas sin internet
+  async salir() {
+    await conTope(waitForPendingWrites(db), 8000);
+    const caja = this.rol !== 'dueno' && this.negocio, r = caja && this.ref('equipos', auth.currentUser.uid);
+    this.olvidar(); localStorage.removeItem(VINCULO);
+    if (r) await deleteDoc(r).catch(() => {});
+    await signOut(auth);
+  },
+
+  // Lo que cada movimiento le hace al stock y al fiado. Se suma en el servidor: dos cajas no se pisan.
+  efecto(m, signo, stock, fiado) {
+    if (!m || m.anulada) return;
+    if (m.t !== 'cobro') for (const r of m.items || []) if (r.id) stock[r.id] = (stock[r.id] || 0) + signo * (m.t === 'ingreso' ? -r.q : r.q);
+    const f = !m.cli ? 0 : m.t === 'cobro' ? -m.total : m.medio === 'fiado' ? m.total : 0;
+    if (f) fiado[m.cli] = (fiado[m.cli] || 0) + signo * f;
+  },
+  // No espera a internet: queda guardado en el equipo y se sube solo
+  async varios(l, avance) {
+    l = l.filter(([c, i]) => c + i !== 'configplan');
+    for (let k = 0; k < l.length; k += 200) {
+      const b = writeBatch(db), stock = {}, fiado = {};
+      for (const [c, i, x] of l.slice(k, k + 200)) {
+        if (c === 'movs') { const antes = this.a.datos.movs.find(m => m.id === i); this.efecto(antes, -1, stock, fiado); this.efecto(x, 1, stock, fiado); }
+        x ? b.set(this.ref(c, i), x) : b.delete(this.ref(c, i));
+      }
+      for (const [n, o] of [['stock', stock], ['fiado', fiado]]) {
+        const d = Object.fromEntries(Object.entries(o).filter(([, q]) => q).map(([i, q]) => [i, increment(q)]));
+        if (Object.keys(d).length) b.set(this.ref('saldos', n), {d}, {merge: true});
+      }
+      b.commit().catch(e => { console.error('guardar', e.code); this.a.alFallar(e.code); });
+      avance?.(Math.min(k + 200, l.length), l.length);
+      if (l.length > 200) await new Promise(r => setTimeout(r));
+    }
+    return 0;
+  },
+  async vaciar() {
+    for (const c of [...COLS, 'saldos', 'fotos']) {
+      const s = await getDocs(this.ref(c));
+      for (let k = 0; k < s.docs.length; k += 300) { const b = writeBatch(db); s.docs.slice(k, k + 300).forEach(d => b.delete(d.ref)); await b.commit(); }
+    }
+  },
+  async todos(c) { return (await getDocs(this.ref(c))).docs.map(d => this.a.normal(c, {...d.data(), id: d.id})); },
+
+  // Las fotos van aparte y se bajan una sola vez por equipo
+  async subirFoto(t) { const i = 'f' + Date.now().toString(36) + nuevoCodigo().toLowerCase(); this.fotos[i] = t; setDoc(this.ref('fotos', i), {t}).catch(e => { console.error('foto', e.code); this.a.alFallar(); }); return i; },
+  foto(i) {
+    if (!(i in this.fotos)) {
+      this.fotos[i] = ''; const r = this.ref('fotos', i);
+      getDocFromCache(r).catch(() => getDoc(r)).then(s => { const t = s.data()?.t; if (/^data:image\//.test(t)) { this.fotos[i] = t; this.a.alCambiar('fotos'); } }, () => { delete this.fotos[i]; });
+    }
+    return this.fotos[i];
+  }
+};
