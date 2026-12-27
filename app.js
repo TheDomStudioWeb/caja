@@ -771,14 +771,14 @@ function pintarPedido() {
   <ul class="lista cuanto">${pedido.items.map(i => { const p = prod(i.id); return `<li><label><span><b>${esc(i.nom)}</b><span class="sv num">${p ? `Quedan ${cant(stock(p))} ${uni(p)}` : ''}${p?.bulto > 1 ? `, viene de a ${cant(p.bulto)}` : ''}</span></span><input name="q-${esc(i.id)}" inputmode="decimal" value="${campo(i.q)}" aria-label="Cantidad de ${esc(i.nom)}"><i>${i.kg ? 'kg' : 'u.'}</i></label></li>`; }).join('')}</ul>
   <p class="sv">Poné 0 en lo que no quieras pedir.${pedido.quedan ? ` Por el máximo de ${pedido.max}, ${pedido.quedan === 1 ? 'queda 1 producto' : `quedan ${pedido.quedan} productos`} para el próximo.` : ''}</p>
   ${otros.length ? `<label>Sumar otro producto<select id="sumarp"><option value="">Elegir</option>${otros.map(p => `<option value="${esc(p.id)}">${esc(p.nom)}</option>`).join('')}</select></label>` : ''}
-  <label>Nota para el proveedor<input name="nota" maxlength="200" autocomplete="off" value="${esc(pedido.nota)}"></label><p class="panel num" id="sumap" role="status"></p>
+  <label>Nota para el proveedor<input name="nota" maxlength="200" autocomplete="off" value="${esc(pedido.nota)}"></label>${x.mail && NUBE && !compras().mail ? `<label>Tu mail, para que te conteste<input name="mio" type="email" autocomplete="email" value="${esc(pedido.mio ?? NUBE.cuenta ?? '')}"></label>` : ''}<p class="panel num" id="sumap" role="status"></p>
   <button type="button" class="${x.mail && !x.tel ? 'sec' : 'pri'}" data-a="pedidoWa">Mandar por WhatsApp</button>${x.mail ? `<button type="button" class="${x.tel ? 'sec' : 'pri'}" data-a="pedidoMail">Mandar por mail</button>` : ''}
   <button type="button" class="sec" data-a="cerrar">Ahora no</button></form>`, () => {});
   verPedido();
 }
 function leerPedido() {
   const f = Object.fromEntries(new FormData($('fpedido')));
-  pedido.nota = f.nota.trim(); for (const i of pedido.items) i.q = Math.max(0, numero(f['q-' + i.id]));
+  pedido.nota = f.nota.trim(); if ('mio' in f) pedido.mio = f.mio.trim(); for (const i of pedido.items) i.q = Math.max(0, numero(f['q-' + i.id]));
   return pedido.items.filter(i => i.q > 0);
 }
 function verPedido() {
@@ -794,25 +794,27 @@ function anotarPedido(por) { // queda en camino: no se vuelve a pedir lo mismo h
   const d = {prov: pedido.prov, nom: prov(pedido.prov).nom, fecha: Date.now(), estado: 'enviado', por, quien: yo().nom, nota: pedido.nota, items};
   poner('pedidos', pedido.id, d); return d;
 }
-const ERRORES_PEDIDO = {tope: 'Ya se mandaron todos los mails de hoy. Mandalo por WhatsApp.', repetido: 'Este pedido ya se mandó.', mail: 'Revisá el mail de este proveedor.', responder: 'Poné tu mail en Configurar, para que el proveedor te conteste.', permiso: 'Este equipo no tiene permiso para mandar mails.'};
+const ERRORES_PEDIDO = {tope: 'Ya se mandaron todos los mails de hoy. Mandalo por WhatsApp.', repetido: 'Este pedido ya se mandó.', mail: 'Revisá el mail de este proveedor.', responder: 'Poné tu mail en Configurar, para que el proveedor te conteste.', permiso: 'Este equipo no tiene permiso para mandar mails.',
+  venta: 'El script de los mails todavía es la versión anterior y no conoce los pedidos. Mandalo por WhatsApp.', remitente: 'El script de los mails no puede mandar desde esa cuenta. Mandalo por WhatsApp.', pedido: 'El pedido todavía no llegó a la base. Probá de nuevo en unos segundos.'};
 async function pedidoMail(b) {
-  const x = prov(pedido.prov), yoMail = compras().mail;
+  const x = prov(pedido.prov), yoMail = compras().mail || (leerPedido(), pedido.mio);
   if (!NUBE || !window.CORREO) {
     const d = anotarPedido('mail'); if (!d) return;
     const a = document.createElement('a'); a.href = `mailto:${encodeURIComponent(x.mail).replace('%40', '@')}?subject=${encodeURIComponent('Pedido de ' + negocio())}&body=${encodeURIComponent(Compras.texto(negocio(), d).replace(/\*/g, ''))}`; a.click(); cerrar(); return avisar('Abrí tu mail con el pedido escrito. Quedó anotado en camino.');
   }
-  if (!yoMail) return avisar(ERRORES_PEDIDO.responder);
+  if (!yoMail || !mailBien(yoMail)) { $('fpedido').mio?.focus(); return avisar('Poné tu mail, para que el proveedor te conteste.'); }
   if (!navigator.onLine) return avisar('Para mandar por mail hace falta internet.');
   const este = pedido; if (!anotarPedido('mail')) return;
-  b.disabled = true; avisar('Mandando el pedido…'); let error = '';
+  if (!compras().mail) { const {id: _, ...d} = compras(); poner('config', 'compras', {...d, mail: yoMail}); }
+  b.disabled = true; b.textContent = 'Mandando el pedido…'; avisar('Mandando el pedido…'); let error = '';
   try {
     await NUBE.subido();
     const r = await (await fetch(window.CORREO, {method: 'POST', body: JSON.stringify({ficha: await NUBE.ficha(), n: NUBE.negocio, ped: este.id})})).json();
-    if (!r.ok) error = ERRORES_PEDIDO[r.error] || 'No se pudo mandar por mail. Mandalo por WhatsApp.';
+    if (!r.ok) error = ERRORES_PEDIDO[r.error] || `No se pudo mandar por mail (${r.error || 'sin detalle'}). Mandalo por WhatsApp.`;
   } catch (e) { console.error('pedido', e.code || e.message); error = 'No se pudo confirmar el envío. Revisá la conexión y probá de nuevo.'; }
-  b.disabled = false;
+  b.disabled = false; b.textContent = 'Mandar por mail';
   if (error) { poner('pedidos', este.id, null); return avisar(error); }
-  if (pedido === este) cerrar(); avisar(`Pedido mandado a ${x.mail}.`);
+  if (pedido === este) cerrar(); avisar(`Pedido mandado por mail a ${x.mail}.`);
 }
 function recibir(i) {
   const l = enCamino(), o = i ? l.find(x => x.id === i) : l.length === 1 && l[0];
