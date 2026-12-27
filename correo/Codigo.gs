@@ -1,0 +1,106 @@
+/**
+ * DOMino Caja: manda el ticket por mail a un cliente registrado.
+ * Se pega en script.google.com y se implementa como aplicación web (ver correo/LEEME.md).
+ *
+ * El pedido trae solo la ficha de acceso del equipo y qué venta es. La venta, el cliente y el mail se leen
+ * de la base con esa misma ficha: si el equipo no es de ese negocio, las reglas de Firestore no lo dejan.
+ * Así nadie puede usar esta dirección para mandar otra cosa ni a otra persona.
+ */
+var BASE = 'https://firestore.googleapis.com/v1/projects/domino-caja/databases/(default)/documents/negocios/';
+var POR_NEGOCIO = 25;  // mails por día de cada comercio. Un Gmail común deja 100 por día en total.
+var ZONA = 'America/Argentina/Mendoza';
+var MEDIOS = {efectivo: 'Efectivo', transferencia: 'Transferencia o QR', debito: 'Tarjeta', fiado: 'Fiado'};
+
+function doGet() { return responder({ok: true, servicio: 'DOMino Caja, tickets por mail'}); }
+
+function doPost(e) {
+  try { return responder(mandar(JSON.parse(e.postData.contents))); }
+  catch (err) { console.error(err && err.message); return responder({error: err && err.codigo || 'falla'}); }
+}
+
+function mandar(p) {
+  var id = /^[\w-]{1,128}$/;
+  if (!id.test(p.n) || !id.test(p.mov) || !/^[\w.-]{20,4000}$/.test(p.ficha)) falla('permiso');
+  var v = leer(p, 'movs/' + p.mov, 'venta');
+  if (v.t !== 'venta' || v.anulada || !id.test(v.cli)) falla('venta');
+  var c = leer(p, 'clis/' + v.cli, 'mail'), caja = id.test(v.caja) ? leer(p, 'cajas/' + v.caja) : null, neg = leer(p, 'config/negocio');
+  var mail = String(c.mail || '').trim();
+  if (!/^[^\s@<>",;]+@[^\s@<>",;]+\.[a-z]{2,}$/i.test(mail)) falla('mail');
+  var nombre = String(neg && neg.nom || 'Tu comercio').replace(/[\r\n<>"]/g, ' ').slice(0, 60);
+  var nro = ('0' + (caja && caja.num || 0)).slice(-2) + '-' + ('00000' + v.n).slice(-6);
+
+  reservar(p.n, p.mov);
+  try {
+    var html = ticket(v, nombre, nro);
+    var pdf = Utilities.newBlob('<html><head><meta charset="utf-8"></head><body>' + html + '</body></html>', 'text/html', 'ticket.html').getAs('application/pdf').setName('ticket-' + nro + '.pdf');
+    MailApp.sendEmail({to: mail, subject: 'Tu ticket de ' + nombre, name: nombre + ', por DOMino Caja', body: texto(v, nombre, nro), attachments: [pdf],
+      htmlBody: html + '<p style="font:13px sans-serif;color:#555;text-align:center">Lo pediste en el mostrador de ' + esc(nombre) + '. Si no fuiste vos, avisales ahí.</p>'});
+  } catch (err) { devolver(p.n, p.mov); throw err; }
+  return {ok: true};
+}
+
+// Lee un documento con el permiso de quien pide, nunca con el del dueño del script
+function leer(p, ruta, siFalta) {
+  var r = UrlFetchApp.fetch(BASE + p.n + '/' + ruta, {headers: {Authorization: 'Bearer ' + p.ficha}, muteHttpExceptions: true}), k = r.getResponseCode();
+  if (k === 404) { if (siFalta) falla(siFalta); return null; }
+  if (k === 401 || k === 403) falla('permiso');
+  if (k !== 200) falla('falla');
+  return valor({mapValue: {fields: JSON.parse(r.getContentText()).fields}});
+}
+function valor(x) {
+  if ('mapValue' in x) { var o = {}, f = x.mapValue.fields || {}; for (var k in f) o[k] = valor(f[k]); return o; }
+  if ('arrayValue' in x) return (x.arrayValue.values || []).map(valor);
+  if ('integerValue' in x) return Number(x.integerValue);
+  if ('nullValue' in x) return null;
+  return x[Object.keys(x)[0]];
+}
+
+// Topes: por comercio y por día, y dos veces el mismo ticket
+function clave(n) { return Utilities.formatDate(new Date(), ZONA, 'yyyyMMdd') + '_' + n; }
+function reservar(n, mov) {
+  var candado = LockService.getScriptLock(); candado.waitLock(10000);
+  try {
+    var P = PropertiesService.getScriptProperties(), k = clave(n), hoy = k.slice(0, 9), d = JSON.parse(P.getProperty(k) || '{"t":0,"v":{}}');
+    if (MailApp.getRemainingDailyQuota() < 1 || d.t >= POR_NEGOCIO) falla('tope');
+    if ((d.v[mov] || 0) >= 2) falla('repetido');
+    if (!d.t) P.getKeys().forEach(function (x) { if (/^\d{8}_/.test(x) && x.slice(0, 9) !== hoy) P.deleteProperty(x); });
+    d.t++; d.v[mov] = (d.v[mov] || 0) + 1; P.setProperty(k, JSON.stringify(d));
+  } finally { candado.releaseLock(); }
+}
+function devolver(n, mov) {
+  var P = PropertiesService.getScriptProperties(), k = clave(n), d = JSON.parse(P.getProperty(k) || 'null');
+  if (d) { d.t--; d.v[mov]--; P.setProperty(k, JSON.stringify(d)); }
+}
+
+function falla(codigo) { var e = new Error(codigo); e.codigo = codigo; throw e; }
+function responder(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
+function esc(s) { return String(s === undefined || s === null ? '' : s).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }
+function pesos(n) { n = Math.round(Number(n) || 0); return (n < 0 ? '-$' : '$') + String(Math.abs(n)).replace(/\B(?=(\d{3})+$)/g, '.'); }
+function filas(v) {
+  var l = (v.items || []).map(function (i) { return [String(Number(i.q) || 0).replace('.', ',') + (i.kg ? ' kg ' : ' x ') + String(i.nom || '').slice(0, 80), pesos(Math.round(i.q * i.precio))]; });
+  if (v.canje && v.canje.d) l.push(['Clientes de la casa, ' + Number(v.canje.p) + ' puntos', pesos(-v.canje.d)]);
+  return l;
+}
+function pie(v) { return v.pts || v.canje ? (v.pts ? 'Sumaste ' + Number(v.pts) + (v.pts === 1 ? ' punto. ' : ' puntos. ') : '') + 'Tenés ' + Number(v.quedan) + '.' : ''; }
+function cuando(v) { return Utilities.formatDate(new Date(Number(v.fecha)), ZONA, 'dd/MM/yyyy HH:mm'); }
+function texto(v, nombre, nro) {
+  return [nombre, cuando(v), 'N.º ' + nro, ''].concat(filas(v).map(function (f) { return f.join(': '); }), ['', 'Total: ' + pesos(v.total), 'Pago: ' + (MEDIOS[v.medio] || ''), pie(v), '', 'Documento no válido como factura']).join('\n');
+}
+function ticket(v, nombre, nro) {
+  var td = 'style="padding:6px 0;border-bottom:1px dashed #b9c4c2;vertical-align:top"', der = td.replace('style="', 'align="right" style="white-space:nowrap;');
+  return '<div style="max-width:380px;margin:0 auto;padding:20px;font:15px/1.4 Courier New,monospace;color:#17201f;background:#ffffff">'
+    + '<p style="text-align:center;margin:0 0 14px"><b style="font-size:20px">' + esc(nombre) + '</b><br>' + cuando(v) + '<br>N.º ' + nro + '</p><table width="100%" cellspacing="0" style="font:15px/1.4 Courier New,monospace">'
+    + filas(v).map(function (f) { return '<tr><td ' + td + '>' + esc(f[0]) + '</td><td ' + der + '>' + esc(f[1]) + '</td></tr>'; }).join('')
+    + '<tr><td style="padding-top:12px;font-size:20px"><b>Total</b></td><td align="right" style="padding-top:12px;font-size:20px"><b>' + pesos(v.total) + '</b></td></tr>'
+    + '<tr><td colspan="2">' + esc(MEDIOS[v.medio] || '') + '</td></tr></table>'
+    + '<p style="text-align:center;margin:16px 0 0">' + (pie(v) ? esc(pie(v)) + '<br>' : '') + 'Documento no válido como factura<br>¡Gracias por tu compra!</p></div>';
+}
+
+// Para autorizar los permisos la primera vez: elegir esta función y tocar Ejecutar. Te manda un mail de prueba a vos.
+function probar() {
+  UrlFetchApp.fetch('https://firestore.googleapis.com/', {muteHttpExceptions: true});
+  var v = {fecha: Date.now(), items: [{q: 2, nom: 'Alfajor triple', precio: 1300}], total: 2600, medio: 'efectivo', pts: 2, quedan: 66};
+  var html = ticket(v, 'Kiosco de prueba', '01-000001');
+  MailApp.sendEmail({to: Session.getEffectiveUser().getEmail(), subject: 'Prueba de DOMino Caja', body: texto(v, 'Kiosco de prueba', '01-000001'), htmlBody: html,
+    attachments: [Utilities.newBlob(html, 'text/html', 't.html').getAs('application/pdf').setName('ticket-prueba.pdf')]});
+}

@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="es-AR" data-e="papel">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tu tarjeta de cliente de la casa</title>
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#123a3b">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rethink+Sans:wght@400;600;700&family=Spline+Sans+Mono:wght@400;700&display=swap">
+<link rel="icon" href="img/icono.svg" type="image/svg+xml">
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body class="tarjeta">
+<main><div id="t" role="status"><p>Buscando tu tarjeta…</p></div>
+<p class="firma">Desarrollado por The DOM Studio Web<br>WhatsApp 261-3431216<br>thedomstudioweb@gmail.com</p></main>
+<script src="club.js"></script>
+<script>
+(async () => {
+  const p = new URLSearchParams(location.search).get('p') || '', t = document.getElementById('t'), decir = x => t.innerHTML = `<p>${x}</p>`;
+  if (!/^[a-z0-9]{20,40}$/.test(p)) return decir('A este enlace le falta una parte. Pedí tu tarjeta de nuevo en el mostrador.');
+  try {
+    const r = await fetch('https://firestore.googleapis.com/v1/projects/domino-caja/databases/(default)/documents/pases/' + p);
+    if (r.status === 404 || r.status === 403) return decir('Esta tarjeta ya no está activa. Preguntá en el mostrador.');
+    if (!r.ok) throw r.status;
+    const f = (await r.json()).fields, d = JSON.parse(f.d.stringValue);
+    t.innerHTML = Club.tarjeta(d) + `<p class="sv" style="margin-top:14px">Al día desde el ${new Date(+(f.f.integerValue || f.f.doubleValue)).toLocaleDateString('es-AR')}.</p>`;
+  } catch (e) { console.error(e); decir('No pudimos abrir tu tarjeta. Revisá la conexión y recargá la página.'); }
+})();
+</script>
+</body>
+</html>

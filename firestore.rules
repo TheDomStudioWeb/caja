@@ -17,6 +17,22 @@ service cloud.firestore {
       allow delete: if google() && resource.data.n == request.auth.uid;
     }
 
+    // Tarjeta de «Clientes de la casa»: se ve con el enlace, que lleva un código imposible de adivinar. No se pueden listar.
+    match /pases/{p} {
+      function del(n) { return google() && request.auth.uid == n; }
+      function equipo(n) { return /databases/$(db)/documents/negocios/$(n)/equipos/$(request.auth.uid); }
+      function deEse(n) { return request.auth != null && (del(n) || exists(equipo(n))); }
+      function bien() {
+        return request.resource.data.keys().hasOnly(['n', 'd', 'f']) && request.resource.data.n is string
+          && request.resource.data.d is string && request.resource.data.d.size() < 9000;
+      }
+      allow get: if true;
+      allow create: if p.size() >= 20 && bien() && deEse(request.resource.data.n);
+      allow update: if bien() && request.resource.data.n == resource.data.n && deEse(resource.data.n);
+      allow delete: if request.auth != null && (del(resource.data.n)
+        || (exists(equipo(resource.data.n)) && get(equipo(resource.data.n)).data.rol == 'control'));
+    }
+
     match /negocios/{n} {
       function dueno() { return google() && request.auth.uid == n; }
       function ruta() { return /databases/$(db)/documents/negocios/$(n)/equipos/$(request.auth.uid); }
@@ -44,7 +60,7 @@ service cloud.firestore {
       match /movs/{m} {
         allow read: if miembro();
         allow create: if miembro()
-          && request.resource.data.t in ['venta', 'ingreso', 'cobro']
+          && request.resource.data.t in ['venta', 'ingreso', 'cobro', 'puntos']
           && request.resource.data.total is number
           && (request.resource.data.t != 'venta' || vigente());
         // Una venta no se edita: solo se puede anular, y una sola vez
@@ -68,7 +84,7 @@ service cloud.firestore {
       }
       match /config/{x} {
         allow read: if manda();
-        allow get: if x == 'negocio' && miembro();
+        allow get: if x in ['negocio', 'club'] && miembro();
         allow write: if manda();
       }
       match /{col}/{x} {
