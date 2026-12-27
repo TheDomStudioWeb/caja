@@ -1002,13 +1002,13 @@ function verGastoDia() { const t = suma(leerGastos(), f => f.v), d = numero($('g
 // 10 archivos chicos: al escanear algo nuevo se baja solo el que corresponde
 const partes = {};
 const FUENTE = 'Datos: <a href="https://world.openfoodfacts.org" target="_blank" rel="noopener">Open Food Facts</a>, Open Beauty Facts y Open Products Facts, licencia ODbL. <a href="https://datos.produccion.gob.ar/dataset/sepa-precios" target="_blank" rel="noopener">Precios Claros (SEPA)</a>, Secretaría de Comercio de la Nación, CC BY 4.0, con nombres y rubros ordenados.';
-// Precio de referencia en supermercados: sale de precios/*.json. Al renovar esos archivos, cambiar la fecha
-const PRECIOS = {zona: 'supermercados de Mendoza', fecha: '2026-12-23', dias: 60};
-const haySuper = () => Date.now() - Date.parse(PRECIOS.fecha) < PRECIOS.dias * 864e5; // con inflación, un precio viejo confunde
+// Precio de referencia en supermercados: sale de precios/*.json, que se renueva solo (.github/workflows/precios.yml)
+const PRECIOS = {zona: 'supermercados de Mendoza', fecha: '', dias: 60};
+const haySuper = () => /^\d{4}-\d\d-\d\d$/.test(PRECIOS.fecha) && Date.now() - Date.parse(PRECIOS.fecha) < PRECIOS.dias * 864e5; // con inflación, un precio viejo confunde
 const textoSuper = v => `En ${PRECIOS.zona} está a <b>${pesos(v)}</b> <small>(${PRECIOS.fecha.split('-').reverse().slice(0, 2).join('/')})</small>`;
 const bajar = u => fetch(u).then(r => { if (!r.ok) throw Error(u + ' ' + r.status); return r.json(); });
 // Se unen al leer: [nombre, rubro, precio en el súper]. El nombre de catalogo/ manda; precios/ completa lo que falta
-const parte = k => partes[k] ||= Promise.all([bajar(`catalogo/${k}.json`), bajar(`precios/${k}.json`).catch(() => { setTimeout(() => delete partes[k]); return {}; })]).then(([a, b]) => {
+const parte = k => partes[k] ||= Promise.all([bajar(`catalogo/${k}.json`), bajar('precios/info.json').then(x => { PRECIOS.fecha = String(x.fecha); }).then(() => bajar(`precios/${k}.json`)).catch(() => { setTimeout(() => delete partes[k]); return {}; })]).then(([a, b]) => {
   const o = {...a}; for (const c in b) { const x = o[c]; o[c] = [x?.[0] || b[c][0], x?.[1] || b[c][1], b[c][2]]; } return o;
 }).catch(e => { delete partes[k]; throw e; });
 async function buscarCatalogo(cod) {
@@ -1020,8 +1020,8 @@ async function traerCatalogo() {
   return t.flatMap(o => Object.entries(o)).map(([cod, x]) => ({cod: cod.padStart(cod.length <= 8 ? 8 : 13, '0'), nom: String(x[0]), rub: String(x[1] || ''), sup: +x[2] || 0, bus: sinTilde(x[0])})).sort((a, b) => c.compare(a.nom, b.nom));
 }
 async function verSuper(cod) {
-  const x = haySuper() && await buscarCatalogo(cod), f = $('dlg').querySelector('form'), d = $('delsuper');
-  if (x?.sup && d && f?.cod?.value.trim() === cod && !f.kg.value) d.innerHTML = textoSuper(x.sup);
+  const x = await buscarCatalogo(cod), f = $('dlg').querySelector('form'), d = $('delsuper');
+  if (x?.sup && haySuper() && d && f?.cod?.value.trim() === cod && !f.kg.value) d.innerHTML = textoSuper(x.sup);
 }
 async function completar(cod) { // llena solo lo que todavía está vacío
   const f = $('dlg').querySelector('form'), x = await buscarCatalogo(cod); if (!x || !f?.isConnected || f.cod?.value.trim() !== cod) return;
