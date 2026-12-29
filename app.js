@@ -1253,17 +1253,19 @@ function leerGanancias() {
   const n = v => typeof v === 'number' ? Math.max(0, v) : Math.max(0, numero(v)), hay = v => v != null && String(v).trim() !== '';
   const cat = p => G.cats.find(c => c.id === p.cat) || G.cats[0], ef = (p, k) => hay(p[k]) ? n(p[k]) : n(cat(p)[k]);
   const F = suma(G.fijos || [], f => n(f.v)), porVentas = G.modo === 'ventas', Q = suma(G.prods, p => n(p.q)), fu = !porVentas && Q ? F / Q : 0, fp = porVentas && n(G.ventas) ? F / n(G.ventas) : 0, paso = n(G.round);
+  // Con «desde: publico» el precio lo puso el comercio (ref, lo que paga el cliente): va tal cual, y sin él no se inventa uno
+  const publico = G.desde === 'publico', dias = Math.round(n(G.dias));
   const prods = G.prods.map(p => {
     const me = Math.min(.9, n(p.mer) / 100), c = (n(p.c) + n(p.o)) / (1 - me), r = (ef(p, 'com') + ef(p, 'imp')) / 100, rec = G.mm === 'recargo', den = 1 - r - fp - (rec ? 0 : ef(p, 'm') / 100);
     const iva = G.ri ? (hay(cat(p).iva) ? n(cat(p).iva) : 21) / 100 : 0, base = rec ? (c * (1 + ef(p, 'k') / 100) + fu) / den : (c + fu) / den, x = base * (1 + iva);
-    return {nom: String(p.n || ''), rub: String(cat(p).n || ''), costo: Math.round(c * 100) / 100, precio: den > .0001 && c + fu > 0 ? (paso ? Math.ceil(x / paso - 1e-9) * paso : Math.round(x)) : 0};
+    return {nom: String(p.n || ''), rub: String(cat(p).n || ''), costo: Math.round(c * 100) / 100, precio: publico ? n(p.ref) : den > .0001 && c + fu > 0 ? (paso ? Math.ceil(x / paso - 1e-9) * paso : Math.round(x)) : 0};
   }).filter(p => p.nom && p.precio > 0);
-  return {prods, fijos: (G.fijos || []).map(f => ({n: String(f.n || 'Gasto'), v: n(f.v)})).filter(f => f.v)};
+  return {prods, faltan: publico ? G.prods.filter(p => p.n && !n(p.ref)).length : 0, dias: dias >= 1 && dias <= 31 ? dias : 0, fijos: (G.fijos || []).map(f => ({n: String(f.n || 'Gasto'), v: n(f.v)})).filter(f => f.v)};
 }
 function ganancias() {
   const g = leerGanancias();
   abrir(`<div class="in"><h2>DOMino Ganancias</h2><p>Ganancias calcula a cuánto vender. La caja le devuelve cuánto se vendió de verdad.</p>
-  <h3>De Ganancias a la caja</h3>${g ? `<p class="sv">Encontré ${g.prods.length} productos y ${pesos(suma(g.fijos, f => f.v))} de gastos por mes en este equipo.</p><button class="pri" data-a="traerGan">Traer precios y gastos</button>`
+  <h3>De Ganancias a la caja</h3>${g ? `<p class="sv">Encontré ${g.prods.length} productos y ${pesos(suma(g.fijos, f => f.v))} de gastos por mes en este equipo.${g.faltan ? ` ${g.faltan === 1 ? 'Hay 1 sin valor al público: ese no se trae' : `Hay ${g.faltan} sin valor al público: esos no se traen`}.` : ''}</p>${g.prods.length || g.fijos.length ? `<button class="pri" data-a="traerGan">${g.prods.length ? 'Traer precios y gastos' : 'Traer los gastos'}</button>` : ''}`
     : '<p class="sv">En Ganancias tocá «Copiar lista de precios», volvé y pegala. Los gastos fijos se traen con «Copiar resumen».</p><div class="botones"><button class="pri" data-a="masivo">Pegar precios</button><button class="sec" data-a="gastos">Pegar gastos</button></div>'}
   <h3>De la caja a Ganancias</h3><p class="sv">Copia costo y unidades vendidas en los últimos 30 días. En Ganancias tocá «Importar de Excel» y pegalo. Si ahí cargaste merma, revisá esos costos.</p><button class="sec" data-a="llevarGan">Copiar costos y ventas</button>
   <a class="sec" style="min-height:50px" href="${URL_GAN}" target="_blank" rel="noopener">Abrir DOMino Ganancias</a><button class="sec" data-a="cerrar">Cerrar</button></div>`);
@@ -1461,7 +1463,7 @@ const A = {
     if (!b.dataset.ok) { b.dataset.ok = 1; b.textContent = '¿Quitarlo? Tocá de nuevo'; return; }
     poner('users', v, {...S.users.find(u => u.id === v), activo: false}); cerrar(); avisar('Ya no puede entrar. Sus ventas quedan.');
   },
-  traerGan() { const g = leerGanancias(); if (!g) return; if (g.fijos.length) poner('config', 'gastos', {dias: 26, com: {}, imp: 0, ...gastos(), fijos: g.fijos}); masivo('Producto\tRubro\tCosto\tPrecio\n' + g.prods.map(p => [p.nom, p.rub, campo(p.costo), p.precio].join('\t')).join('\n')); },
+  traerGan() { const g = leerGanancias(); if (!g) return; if (g.fijos.length) poner('config', 'gastos', {dias: 26, com: {}, imp: 0, ...gastos(), fijos: g.fijos, ...(g.dias && {dias: g.dias})}); if (!g.prods.length) { cerrar(); return avisar('Gastos guardados.'); } masivo('Producto\tRubro\tCosto\tPrecio\n' + g.prods.map(p => [p.nom, p.rub, campo(p.costo), campo(p.precio)].join('\t')).join('\n')); },
   llevarGan() {
     const un = {}; ventas(S.movs).filter(m => m.fecha > Date.now() - 30 * 864e5).forEach(m => m.items.forEach(i => un[i.id] = (un[i.id] || 0) + i.q));
     const l = S.prods.filter(p => p.costo); if (!l.length) return avisar('Todavía no hay productos con costo.');
@@ -1469,7 +1471,9 @@ const A = {
     let G; try { G = JSON.parse(localStorage.getItem('domino_precios_v2')); } catch {}
     const sinMerma = p => { const x = G?.prods?.find(y => sinTilde(String(y.n).trim()) === sinTilde(p.nom.trim())), m = Math.min(.9, numero(x?.mer ?? 0) / 100); return Math.round(p.costo * (1 - m) * 100) / 100; };
     const limpio = t => String(t).replace(/[\t\n]/g, ' ');
-    navigator.clipboard.writeText('Producto\tRubro\tCosto\tOtros costos\tUnidades por mes\n' + l.map(p => [limpio(p.nom), limpio(p.rub), campo(sinMerma(p)), 0, un[p.id] ? campo(+un[p.id].toFixed(3)) : ''].join('\t')).join('\n')).then(() => avisar(`Copié ${l.length} productos. Pegalos en Ganancias, en «Importar de Excel».`), () => avisar('Este equipo no deja copiar.'));
+    // Solo si Ganancias ya trabaja con valor al público: la versión anterior leería esa columna como cantidad comprada
+    const vp = G?.desde === 'publico';
+    navigator.clipboard.writeText('Producto\tRubro\tCosto\tOtros costos\tUnidades por mes' + (vp ? '\tValor al público' : '') + '\n' + l.map(p => [limpio(p.nom), limpio(p.rub), campo(sinMerma(p)), 0, un[p.id] ? campo(+un[p.id].toFixed(3)) : '', ...(vp ? [campo(p.precio)] : [])].join('\t')).join('\n')).then(() => avisar(`Copié ${l.length} productos. Pegalos en Ganancias, en «Importar de Excel».`), () => avisar('Este equipo no deja copiar.'));
   },
   async bajar(v) {
     let movs = S.movs; if (NUBE && v === 'ventas') try { avisar('Buscando todas las ventas…'); movs = await NUBE.todos('movs'); } catch { return avisar('No se pudo. Revisá la conexión y probá de nuevo.'); }
