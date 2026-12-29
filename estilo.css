@@ -175,7 +175,7 @@ textarea{width:100%;padding:12px 14px;border:1.5px solid var(--ln);border-radius
 .cuenta .ent{padding:7px 0;border-bottom:1px solid color-mix(in srgb,var(--at) 28%,transparent)}
 .cuenta .fin{border:0;font-size:19px;font-weight:700}
 .ganaste .sec{box-shadow:inset 0 0 0 1.5px var(--at);width:100%;margin-top:8px}
-.ganaste .pri{background:var(--at);color:var(--ac);width:100%}
+.ganaste .pri{background:var(--at);color:var(--ac);width:100%;margin-top:14px}
 .gasto{display:grid;grid-template-columns:3fr 2fr;gap:8px;margin-bottom:8px}
 #delcat:empty{display:none}
 #impreso{display:none}

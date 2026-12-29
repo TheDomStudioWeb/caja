@@ -59,7 +59,7 @@ function ejemplo() {
     ['cajas', 'ej3', {num: 3, nom: 'Caja 3 (ejemplo)', cajero: 'Nico', fondo: 15000, apertura: ya - 200 * escala * 6e4}]);
   return l;
 }
-const GASTOS_EJEMPLO = {fijos: [{n: 'Alquiler', v: 150000}, {n: 'Luz e internet', v: 70000}, {n: 'Otros', v: 40000}], dias: 26, com: {debito: 3, transferencia: 0.8}, imp: 0};
+const GASTOS_EJEMPLO = {fijos: [{n: 'Alquiler', v: 120000}, {n: 'Luz e internet', v: 40000}, {n: 'Sueldo', v: 100000}], dias: 26, com: {debito: 3, transferencia: 0.8}, imp: 0};
 const hoy = () => new Date().setHours(0, 0, 0, 0);
 
 // La demo de la tienda (?demo) no se mezcla con un negocio real cargado en el mismo navegador
@@ -381,7 +381,7 @@ function pintarProductos() {
   <input id="filtro" type="search" placeholder="Buscar producto o rubro" aria-label="Buscar producto o rubro" value="${esc(filtro)}">
   ${poco.length ? `<button class="sec" data-a="poco" aria-pressed="${soloPoco}">${soloPoco ? 'Ver todos los productos' : poco.length === 1 ? 'Hay 1 producto por reponer' : `Hay ${poco.length} productos por reponer`}</button>` : ''}
   <ul class="lista">${l.map(p => `<li><button class="fila" data-a="editar" data-v="${esc(p.id)}">${foto(p) ? `<img src="${esc(foto(p))}" alt="" loading="lazy">` : `<i class="mini" aria-hidden="true">${esc(p.nom[0])}</i>`}<span><b>${esc(p.nom)}</b><span class="sv">${esc(p.rub)}</span></span>
-  <span class="pc num">${esc(p.cod) || 'Sin código'}</span>${controlo() ? `<span class="pc num">${p.costo ? pesos(p.costo) : 'Falta'}<small>costo</small></span><span class="pc num">${p.costo && p.precio ? Math.round((1 - p.costo / p.precio) * 100) + ' %' : '–'}<small>margen</small></span>` : ''}
+  <span class="pc num">${esc(p.cod) || 'Sin código'}</span>${controlo() ? `<span class="pc num">${p.costo ? pesos(p.costo) : 'Falta'}<small>costo</small></span><span class="pc num">${p.costo && p.precio ? pesos(p.precio - p.costo) : '–'}<small>te deja</small></span>` : ''}
   <span class="der num">${pesos(p.precio)}${p.kg ? ' /kg' : ''}<small class="${stock(p) <= p.min ? 'poco' : ''}">${stock(p) <= p.min ? 'Quedan ' : ''}${cant(stock(p))} ${uni(p)}</small></span></button></li>`).join('') || `<li class="vacio" style="color:var(--sv)">${q ? 'No hay productos con esa búsqueda.' : 'Todavía no hay productos cargados.'}</li>`}</ul>`;
 }
 // Lista del catálogo: se baja entera (menos de 1 MB comprimida) recién cuando se abre
@@ -415,11 +415,11 @@ function editar2(p, cod = '', deEscaneo) {
   ${sinCod.length ? `<label>¿Es uno que ya tenés cargado?<select id="vincular" name="vincular"><option value="">No, es nuevo</option>${sinCod.map(x => `<option value="${esc(x.id)}">${esc(x.nom)}</option>`).join('')}</select></label>` : ''}
   <div id="datosprod"><label>Nombre<input name="nom" required value="${esc(p.nom)}" autocomplete="off" ${sinCod.length ? '' : 'autofocus'}></label>
   <label class="fotoprod"><span id="verfoto">${foto(p) ? `<img src="${esc(foto(p))}" alt="">` : ''}</span><span class="sec">${foto(p) ? 'Cambiar foto' : 'Agregar foto'}</span><input type="file" id="fotop" accept="image/*" hidden></label>
-  <div class="dos" ${verCosto ? '' : 'hidden'}><label>Costo<input name="costo" id="pcosto" inputmode="decimal" value="${campo(p.costo)}"></label><label>Recargo %<input id="precargo" inputmode="decimal" value="${p.costo && p.precio ? Math.round((p.precio / p.costo - 1) * 100) : ''}"></label></div>
-  <label>Precio de venta${p.kg ? ' por kilo' : ''}<input name="precio" id="pprecio" required inputmode="decimal" value="${campo(p.precio)}"></label><p class="sv num" id="delsuper" role="status"></p>
+  <div class="${verCosto ? 'dos' : ''}"><label ${verCosto ? '' : 'hidden'}>Lo que te cuesta<input name="costo" id="pcosto" inputmode="decimal" value="${campo(p.costo)}"></label><label>Valor al público<input name="precio" id="pprecio" required inputmode="decimal" value="${campo(p.precio)}"></label></div>
+  <p class="sv num" id="pdif" role="status"></p><p class="sv num" id="delsuper" role="status"></p>
   <div class="dos"><label>Stock<input name="stock" inputmode="decimal" value="${n ? '' : campo(stock(p))}"></label><label>Avisar si quedan<input name="min" inputmode="decimal" value="${campo(p.min)}"></label></div>
   <div class="dos"><label>Rubro<input name="rub" list="rubros" value="${esc(p.rub)}"></label><datalist id="rubros">${rubros.map(r => `<option value="${esc(r)}">`).join('')}</datalist>
-  <label>Se vende por<select name="kg"><option value="">Unidad</option><option value="1" ${p.kg ? 'selected' : ''}>Peso (kg)</option></select></label></div>
+  <label>Se vende por<select name="kg" id="pkg"><option value="">Unidad</option><option value="1" ${p.kg ? 'selected' : ''}>Peso (kg)</option></select></label></div>
   ${S.provs.length && controlo() ? `<div class="dos"><label>Proveedor<select name="prov"><option value="">Sin proveedor</option>${proveedores().map(x => `<option value="${esc(x.id)}" ${p.prov === x.id ? 'selected' : ''}>${esc(x.nom)}</option>`).join('')}</select></label><label>Se compra de a<input name="bulto" inputmode="decimal" placeholder="1" value="${p.bulto ? campo(p.bulto) : ''}"></label></div>` : ''}
   <label>Código de barras<input name="cod" inputmode="numeric" value="${esc(p.cod)}" placeholder="Vacío si no tiene"></label>
   <label class="tilde"><input type="checkbox" name="rapido" ${p.rapido ? 'checked' : ''}> Mostrar en los botones rápidos de la venta</label></div>
@@ -437,7 +437,12 @@ function editar2(p, cod = '', deEscaneo) {
     poner('prods', i, d); cerrar(); $('buscar').value = ''; buscar();
     if (deEscaneo) agregar({...d, id: i}); else avisar('Producto guardado.');
   });
+  if (verCosto) verDiferencia();
   if (p.cod) { verSuper(p.cod); if (n) completar(p.cod); }
+}
+function verDiferencia() { // en pesos y sin porcentajes: el reparto de gastos se cuenta en Control
+  const c = numero($('pcosto').value), p = numero($('pprecio').value), d = p - c;
+  $('pdif').innerHTML = !c || !p ? '' : d < 0 ? `Lo vendés a <b>${pesos(-d)}</b> menos de lo que te cuesta.` : d ? `Te deja <b>${pesos(d)}</b> por ${$('dlg').querySelector('[name=kg]').value ? 'kilo' : 'unidad'}, para los gastos y tu ganancia.` : 'Lo vendés a lo mismo que te cuesta.';
 }
 let fotoNueva = null;
 async function achicar(f) { // cuadrada de 320 px: pesa unos pocos KB y alcanza para reconocer el producto
@@ -497,7 +502,7 @@ function masivo(txt = '') {
   <p class="sv"><b>Desde Excel:</b> copiá las celdas con estas columnas: Código, Producto, Rubro, Costo, Precio, Stock, Mínimo. Solo hacen falta Producto y Precio.</p>
   <label>Pegá la lista<textarea name="txt" id="mtxt" rows="5" placeholder="Producto&#9;Rubro&#9;Costo&#9;Precio"></textarea></label>
   <div class="botones"><label class="sec boton">Elegir archivo CSV<input type="file" id="mfile" accept=".csv,.txt,.tsv,text/csv,text/plain" hidden></label><button type="button" class="sec" data-a="encabezado">Copiar encabezado</button></div>
-  <label>Recargo % para los que vengan sin precio<input name="rec" id="mrec" inputmode="decimal"></label>
+  <label>Si alguno viene sin precio, ¿qué % le sumo al costo?<input name="rec" id="mrec" inputmode="decimal"></label>
   <div id="mver" role="status"></div>
   <div class="botones"><button type="button" class="sec" data-a="cerrar">Cancelar</button><button class="pri" id="mok" disabled>Cargar</button></div></form>`,
   async f => {
@@ -973,25 +978,40 @@ function ganancia(v) {
   r.falta = r.queda < 0 && r.antes > 0 ? -r.queda / (r.antes / r.vendido) : 0; // cuánto más hay que vender, con el margen de hoy
   return r;
 }
+// A dónde fue lo vendido, en pesos redondos que suman justo
+function reparto(r, G) {
+  const R = Math.round, l = [['Para reponer la mercadería', R(r.costo)]];
+  if (r.com) l.push(['Comisiones de tarjeta y QR', R(r.com)]);
+  if (r.imp) l.push(['Impuestos', R(r.imp)]);
+  const resto = R(r.vendido) - suma(l, x => x[1]); // lo que quedó para gastos y ganancia
+  if (r.queda < 0) return resto > 0 ? [...l, ['Para los gastos', resto]] : l;
+  const queda = R(r.queda), total = suma(G.fijos || [], f => +f.v || 0); let falta = resto - queda, f = [...(G.fijos || [])].filter(x => +x.v > 0).sort((a, b) => b.v - a.v);
+  if (f.length > 5) f = [...f.slice(0, 4), {n: 'Otros gastos', v: suma(f.slice(4), x => +x.v)}];
+  f.forEach((x, i) => { const v = i === f.length - 1 ? falta : R(r.fijo * x.v / total); falta -= v; l.push([x.n, v]); });
+  return [...l, ['Tu ganancia', queda, 'fin']];
+}
 function pintarGanaste(v) {
-  const G = gastos(), r = ganancia(v), hoyDia = dias === 1, van = r.fijo ? Math.max(0, Math.min(100, r.antes / r.fijo * 100)) : 0;
-  const linea = (n, x, c = '') => `<div class="ent num ${c}"><span>${n}</span><b>${pesos(x)}</b></div>`;
-  const aviso = r.sinCosto ? `<p class="sv">Vendiste ${pesos(r.sinCosto)} de productos sin costo cargado: ahí la ganancia está inflada.</p>` : '';
-  if (!G) return `<div class="ancho ganaste"><div><h3>¿Cuánto te queda de verdad?</h3><p class="grande num">${pesos(r.antes)}</p><p>Es lo que deja la mercadería. Falta descontar alquiler, luz, sueldos y comisiones.</p></div><div><button class="pri" data-a="gastos">Cargar mis gastos fijos</button>${aviso}</div></div>`;
-  const bien = r.queda >= 0;
-  return `<div class="ancho ganaste"><div><h3>${hoyDia ? (bien ? 'Hoy ganaste' : 'Hoy todavía no cubriste el día') : bien ? `En ${dias} días ganaste` : `En ${dias} días perdiste`}</h3>
-    <p class="grande num">${pesos(bien ? r.queda : hoyDia ? -r.queda : -r.queda)}</p>
-    <p>${bien ? 'Libre, después de pagar todo.' : hoyDia ? (r.falta ? `Es lo que falta para pagar los gastos. Vendiendo unos <b>${pesos(Math.ceil(r.falta / 100) * 100)}</b> más, quedás hecho.` : 'Es lo que cuesta abrir hoy. Todavía no hay ganancia para cubrirlo.') : 'Lo vendido no alcanzó para pagar todos los gastos.'}</p>
-    ${hoyDia ? `<div class="barra" role="img" aria-label="Gastos del día cubiertos: ${Math.round(van)} %"><i style="width:${van}%"></i></div><p class="sv">${van >= 100 ? 'Gastos del día cubiertos' : `Cubriste el ${Math.round(van)} % de los gastos del día`}</p>` : ''}</div>
-    <div class="cuenta">${linea('Vendiste', r.vendido + r.club)}${r.club ? linea('Clientes de la casa', -r.club) : ''}${linea('Mercadería', -r.costo)}${linea('Comisiones', -r.com)}${r.imp ? linea('Impuestos', -r.imp) : ''}${linea(`Gastos fijos${r.dias > 1 ? `, ${r.dias} días con ventas` : ' del día'}`, -r.fijo)}${linea('Te queda', r.queda, 'fin')}
+  const G = gastos(), r = ganancia(v), hoyDia = dias === 1;
+  const linea = ([n, x, c = '']) => `<div class="ent num ${c}"><span>${esc(n)}</span><b>${pesos(x)}</b></div>`;
+  const aviso = r.sinCosto ? `<p class="sv">Hay ${pesos(r.sinCosto)} vendidos de productos sin lo que te cuestan. Cargalo y el número va a ser más exacto.</p>` : '';
+  if (!G) return `<div class="ancho ganaste"><div><h3>${hoyDia ? 'Hoy te dejó la venta' : `En ${dias} días te dejó la venta`}</h3><p class="grande num">${pesos(r.antes)}</p><p>Es lo que queda después de reponer la mercadería. De ahí salen el alquiler, la luz y los sueldos.</p></div><div><p>Si cargás lo que pagás por mes, te digo cuánto es ganancia.</p><button class="pri" data-a="gastos">Cargar mis gastos del mes</button>${aviso}</div></div>`;
+  const bien = r.queda >= 0 && v.length, junto = Math.max(0, r.antes), van = r.fijo ? Math.min(100, junto / r.fijo * 100) : 0, mas = r.falta ? pesos(Math.ceil(r.falta / 100) * 100) : '';
+  const [tit, num, txt] = !v.length ? [hoyDia ? 'Hoy todavía no hubo ventas' : `En ${dias} días no hubo ventas`, 0, 'Cuando vendas, acá vas a ver cuánto ganaste.']
+    : bien ? [hoyDia ? 'Hoy ganaste' : `En ${dias} días ganaste`, r.queda, hoyDia ? 'Es tuyo: la parte de hoy de tus gastos ya está cubierta.' : 'Es tuyo: la parte de tus gastos de esos días ya está cubierta.']
+    : r.antes <= 0 ? [hoyDia ? 'Hoy la venta no dejó diferencia' : `En ${dias} días la venta no dejó diferencia`, 0, 'Lo vendido no llegó a cubrir la mercadería. Revisá los precios de lo que más sale.']
+    : hoyDia ? ['Hoy vas juntando para los gastos', junto, `La parte de hoy es de <b>${pesos(r.fijo)}</b>. ${mas ? `Con unos <b>${mas}</b> más de ventas la cubrís, y lo que sigue es ganancia.` : ''}`]
+    : [`En ${dias} días juntaste para los gastos`, junto, `La parte de esos días es de <b>${pesos(r.fijo)}</b>. Faltaron ${pesos(-r.queda)}.`];
+  return `<div class="ancho ganaste"><div><h3>${tit}</h3><p class="grande num">${pesos(num)}</p><p>${txt}</p>
+    ${v.length && !bien && r.antes > 0 ? `<div class="barra" role="img" aria-label="Gastos cubiertos: ${Math.round(van)} %"><i style="width:${van}%"></i></div>` : ''}</div>
+    <div class="cuenta">${v.length ? `<p>Vendiste <b class="num">${pesos(r.vendido)}</b>${r.club ? `, con ${pesos(r.club)} de descuento por puntos` : ''}. Se repartió así:</p>${reparto(r, G).map(linea).join('')}` : ''}
     ${aviso}<button class="sec" data-a="gastos">Cambiar gastos</button></div></div>`;
 }
 const filaGasto = (f = {n: '', v: ''}) => `<div class="gasto"><input class="gn" aria-label="Gasto" placeholder="Por ejemplo, alquiler" value="${esc(f.n)}"><input class="gv num" aria-label="Importe por mes" inputmode="numeric" placeholder="$ por mes" value="${esc(campo(f.v))}"></div>`;
 function abrirGastos() {
   const de = !gastos(), G = gastos() || GASTOS_EJEMPLO;
-  abrir(`<form><h2>Gastos del negocio</h2>${de ? '<p class="sv">Los números son de ejemplo. Cambialos por los tuyos.</p>' : ''}
+  abrir(`<form><h2>Lo que pagás por mes</h2>${de ? '<p class="sv">Los números son de ejemplo. Cambialos por los tuyos.</p>' : ''}
   <label>¿Usás DOMino Ganancias? Pegá lo que copia «Copiar resumen»<input id="pegares" autocomplete="off"></label>
-  <h3>Gastos fijos por mes</h3><div id="gastosl">${(G.fijos || []).map(filaGasto).join('')}</div><button type="button" class="sec" data-a="otroGasto">Agregar gasto</button>
+  <h3>Gastos de todos los meses</h3><div id="gastosl">${(G.fijos || []).map(filaGasto).join('')}</div><button type="button" class="sec" data-a="otroGasto">Agregar gasto</button>
   <p class="sv num" id="gdia"></p>
   <label>¿Cuántos días por mes abrís?<input name="dias" id="gdias" inputmode="numeric" value="${esc(G.dias)}"></label>
   <h3>De cada venta te descuentan</h3><div class="dos"><label>Tarjeta %<input name="debito" inputmode="decimal" value="${esc(campo(G.com?.debito))}"></label><label>Transferencia o QR %<input name="transferencia" inputmode="decimal" value="${esc(campo(G.com?.transferencia))}"></label></div>
@@ -1006,7 +1026,7 @@ function abrirGastos() {
   verGastoDia();
 }
 const leerGastos = () => [...document.querySelectorAll('.gasto')].map(x => ({n: x.querySelector('.gn').value.trim() || 'Gasto', v: numero(x.querySelector('.gv').value)})).filter(x => x.v > 0);
-function verGastoDia() { const t = suma(leerGastos(), f => f.v), d = numero($('gdias').value); $('gdia').textContent = t && d ? `Son ${pesos(t)} por mes. Abrir cada día te cuesta ${pesos(t / d)}.` : ''; }
+function verGastoDia() { const t = suma(leerGastos(), f => f.v), d = numero($('gdias').value); $('gdia').textContent = t && d ? `Son ${pesos(t)} por mes. A cada día que abrís le tocan ${pesos(t / d)}.` : ''; }
 
 /* ---------- Catálogo argentino ---------- */
 // 10 archivos chicos: al escanear algo nuevo se baja solo el que corresponde
@@ -1465,8 +1485,7 @@ document.addEventListener('input', e => {
   else if (t.name === 'cod' && t.form?.nom && /^\d{8,14}$/.test(t.value)) completar(t.value);
   else if (t.id === 'mtxt' || t.id === 'mrec') verMasivo();
   else if (t.id === 'contado') { contado = t.value; diferencia(); }
-  else if (t.id === 'pcosto' || t.id === 'precargo') { const c = numero($('pcosto').value), r = $('precargo').value; if (c && r !== '') $('pprecio').value = Math.ceil(+(c * (1 + numero(r) / 100) / 10).toFixed(6)) * 10; }
-  else if (t.id === 'pprecio') { const c = numero($('pcosto').value), p = numero(t.value); $('precargo').value = c && p ? Math.round((p / c - 1) * 100) : ''; }
+  else if (t.id === 'pcosto' || t.id === 'pprecio' || t.id === 'pkg') verDiferencia();
 });
 document.addEventListener('change', async e => {
   const t = e.target;
