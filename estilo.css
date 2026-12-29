@@ -307,3 +307,4 @@ textarea{width:100%;padding:12px 14px;border:1.5px solid var(--ln);border-radius
 #verlogo:empty{display:none}#verlogo img{display:block;max-width:180px;max-height:90px;border-radius:10px;background:#fff}
 .ficha img{width:auto;max-width:96px;height:48px;object-fit:contain;background:#fff}
 .color input{height:50px;padding:5px;cursor:pointer}
+#fgastos details{border-bottom:1px solid var(--ln)}#fgastos summary{min-height:50px;display:flex;align-items:center;justify-content:space-between;gap:12px;cursor:pointer;font-weight:600}#fgastos summary::after{content:"+";font-size:22px;font-weight:400}#fgastos details[open]>summary::after{content:"–"}#fgastos details[open]{padding-bottom:16px}#fgastos details>*+*{margin-top:10px}

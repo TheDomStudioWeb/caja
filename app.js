@@ -345,7 +345,7 @@ function detalleVenta(v, conNro) {
   const f = (a, b, k = '') => `<li class="${k}"><span>${a}</span><b class="num">${b}</b></li>`, n = v.quedan;
   return `<p class="sv">${[`${dia(v.fecha)} ${hora(v.fecha)}`, conNro ? 'Venta ' + nro(v) : '', v.cajero ? 'Cobró ' + esc(v.cajero) : ''].filter(Boolean).join(', ')}</p>
   <ul class="detalle">${v.items.map(r => f(esc(renglonTxt(r)), pesos(imp(r)))).join('')}${v.canje ? f(`Clientes de la casa, ${v.canje.p} puntos`, pesos(-v.canje.d)) : ''}${f('Total', pesos(v.total), 'fin')}${f(v.con ? 'Pagó en efectivo' : 'Pago', v.con ? pesos(v.con) : MEDIOS[v.medio] || '')}${v.con > v.total ? f('Vuelto', pesos(v.con - v.total)) : ''}</ul>
-  ${v.pts || v.canje ? `<p class="sv">${v.pts ? `Sumó ${txtPuntos(v.pts)}. ` : ''}Tiene ${n}.</p>` : ''}<p class="sv">Control interno. No es un comprobante para el cliente.</p>`;
+  ${v.pts || v.canje ? `<p class="sv">${v.pts ? `Sumó ${txtPuntos(v.pts)}. ` : ''}Tiene ${n}.</p>` : ''}${quedaVenta(v)}<p class="sv">Control interno. No es un comprobante para el cliente.</p>`;
 }
 async function verTicket(v, nueva) {
   actual = v; png = pdf = null; const c = S.clis.find(x => x.id === v.cli);
@@ -441,8 +441,10 @@ function editar2(p, cod = '', deEscaneo) {
   if (p.cod) { verSuper(p.cod); if (n) completar(p.cod); }
 }
 function verDiferencia() { // en pesos y sin porcentajes: el reparto de gastos se cuenta en Control
-  const c = numero($('pcosto').value), p = numero($('pprecio').value), d = p - c;
-  $('pdif').innerHTML = !c || !p ? '' : d < 0 ? `Lo vendés a <b>${pesos(-d)}</b> menos de lo que te cuesta.` : d ? `Te deja <b>${pesos(d)}</b> por ${$('dlg').querySelector('[name=kg]').value ? 'kilo' : 'unidad'}, para los gastos y tu ganancia.` : 'Lo vendés a lo mismo que te cuesta.';
+  const c = numero($('pcosto').value), p = numero($('pprecio').value), d = p - c, g = controlo() ? p * parteGastos() : 0, por = $('pkg').value ? 'kilo' : 'unidad';
+  $('pdif').innerHTML = !c || !p ? '' : d < 0 ? `Lo vendés a <b>${pesos(-d)}</b> menos de lo que te cuesta.` : !d ? 'Lo vendés a lo mismo que te cuesta.'
+    : !g ? `Te deja <b>${pesos(d)}</b> por ${por}, para los gastos y tu ganancia.`
+    : d > g ? `Te deja ${pesos(d)} por ${por}. Unos ${pesos(g)} van a los gastos y <b>${pesos(d - g)}</b> son tu ganancia.` : `Te deja ${pesos(d)} por ${por}. Ayuda con los gastos, pero no llega a dejar ganancia.`;
 }
 let fotoNueva = null;
 async function achicar(f) { // cuadrada de 320 px: pesa unos pocos KB y alcanza para reconocer el producto
@@ -978,6 +980,20 @@ function ganancia(v) {
   r.falta = r.queda < 0 && r.antes > 0 ? -r.queda / (r.antes / r.vendido) : 0; // cuánto más hay que vender, con el margen de hoy
   return r;
 }
+// Qué parte de cada peso vendido va a los gastos fijos. Sale de las ventas registradas y, si todavía son pocas, de lo que el dueño quiso contar.
+const DIAS_APRENDER = 15;
+function parteGastos() {
+  const G = gastos(), fijo = suma(G?.fijos || [], f => +f.v || 0); if (!fijo) return 0;
+  const l = ventas(S.movs).filter(m => m.fecha >= hoy() - 30 * 864e5 && m.fecha < hoy()), d = new Set(l.map(m => new Date(m.fecha).toDateString())).size;
+  const mes = d >= DIAS_APRENDER ? suma(l, m => m.total) / d * (+G.dias || 26) : +G.fact > 0 ? G.fact / (+G.meses || 1) : 0;
+  return mes ? fijo / mes : 0;
+}
+// Lo que queda de una venta, para quien controla. Es aproximado: el número exacto del día está en «Hoy ganaste»
+function quedaVenta(v) {
+  const g = parteGastos(), G = gastos(); if (!controlo() || v.anulada || !g || v.items.some(i => !i.costo)) return '';
+  const costo = suma(v.items, i => i.q * i.costo), otros = v.total * ((+G.com?.[v.medio] || 0) + (+G.imp || 0)) / 100, fijo = v.total * g, q = v.total - costo - otros - fijo;
+  return `<p>${q > 0 ? `De esta venta te quedan unos <b class="num">${pesos(q)}</b>.` : 'Esta venta ayudó a pagar los gastos, pero no dejó ganancia.'} ${pesos(costo)} son para reponer la mercadería y unos ${pesos(Math.min(fijo + otros, Math.max(0, v.total - costo)))} van a los gastos.</p>`;
+}
 // A dónde fue lo vendido, en pesos redondos que suman justo
 function reparto(r, G) {
   const R = Math.round, l = [['Para reponer la mercadería', R(r.costo)]];
@@ -1007,23 +1023,30 @@ function pintarGanaste(v) {
     ${aviso}<button class="sec" data-a="gastos">Cambiar gastos</button></div></div>`;
 }
 const filaGasto = (f = {n: '', v: ''}) => `<div class="gasto"><input class="gn" aria-label="Gasto" placeholder="Por ejemplo, alquiler" value="${esc(f.n)}"><input class="gv num" aria-label="Importe por mes" inputmode="numeric" placeholder="$ por mes" value="${esc(campo(f.v))}"></div>`;
-function abrirGastos() {
-  const de = !gastos(), G = gastos() || GASTOS_EJEMPLO;
-  abrir(`<form><h2>Lo que pagás por mes</h2>${de ? '<p class="sv">Los números son de ejemplo. Cambialos por los tuyos.</p>' : ''}
-  <label>¿Usás DOMino Ganancias? Pegá lo que copia «Copiar resumen»<input id="pegares" autocomplete="off"></label>
-  <h3>Gastos de todos los meses</h3><div id="gastosl">${(G.fijos || []).map(filaGasto).join('')}</div><button type="button" class="sec" data-a="otroGasto">Agregar gasto</button>
-  <p class="sv num" id="gdia"></p>
+function abrirGastos(primera) {
+  const G = gastos() || {fijos: ['Alquiler', 'Luz e internet', 'Sueldos'].map(n => ({n, v: ''})), dias: 26}, de = !gastos();
+  abrir(`<form id="fgastos"><h2 tabindex="-1" autofocus>Lo que pagás por mes</h2>${de ? '<p>Con esto la caja te dice cuánto ganaste de verdad. Poné también tu sueldo. Si no sabés el número justo, poné uno aproximado. Después lo podés cambiar.</p>' : ''}
+  <div id="gastosl">${(G.fijos || []).map(filaGasto).join('')}</div><button type="button" class="sec" data-a="otroGasto">Agregar gasto</button>
   <label>¿Cuántos días por mes abrís?<input name="dias" id="gdias" inputmode="numeric" value="${esc(G.dias)}"></label>
-  <h3>De cada venta te descuentan</h3><div class="dos"><label>Tarjeta %<input name="debito" inputmode="decimal" value="${esc(campo(G.com?.debito))}"></label><label>Transferencia o QR %<input name="transferencia" inputmode="decimal" value="${esc(campo(G.com?.transferencia))}"></label></div>
-  <label>Impuestos sobre la venta %, si pagás<input name="imp" inputmode="decimal" value="${esc(campo(G.imp))}"></label>
-  <p class="sv">Si sos monotributista, poné la cuota como gasto fijo.</p>
-  <div class="botones"><button type="button" class="sec" data-a="cerrar">Cancelar</button><button class="pri">Guardar</button></div></form>`,
+  <p class="sv num" id="gdia"></p>
+  <details ${+G.com?.debito || +G.com?.transferencia || +G.imp ? 'open' : ''}><summary>Comisiones e impuestos por venta</summary><div class="dos"><label>Tarjeta %<input name="debito" inputmode="decimal" value="${esc(campo(G.com?.debito))}"></label><label>Transferencia o QR %<input name="transferencia" inputmode="decimal" value="${esc(campo(G.com?.transferencia))}"></label></div>
+  <label>Impuestos sobre la venta %, si pagás<input name="imp" inputmode="decimal" value="${esc(campo(G.imp))}"></label><p class="sv">Si sos monotributista, poné la cuota como gasto del mes.</p></details>
+  <details ${+G.fact ? 'open' : ''}><summary>Opcional: ver la parte de los gastos en cada venta</summary><p class="sv">Si querés ver cómo se reparten tus gastos dentro de tus ventas, contame cuánto vendiste en total. Si preferís no ponerlo, la caja lo aprende sola con unos ${DIAS_APRENDER} días de ventas.</p>
+  <div class="dos"><label>Total vendido<input name="fact" inputmode="numeric" placeholder="$" value="${esc(campo(G.fact || ''))}"></label><label>En<select name="meses"><option value="1">1 mes</option><option value="6" ${+G.meses === 6 ? 'selected' : ''}>6 meses</option></select></label></div></details>
+  <details><summary>Traer los gastos de DOMino Ganancias</summary><label>Pegá lo que copia «Copiar resumen»<input id="pegares" autocomplete="off"></label></details>
+  <div class="botones">${primera === true ? '<span></span>' : '<button type="button" class="sec" data-a="cerrar">Cancelar</button>'}<button class="pri">Guardar</button></div></form>`,
   f => {
-    const d = numero(f.dias); if (!(d >= 1 && d <= 31)) return avisar('Los días van de 1 a 31.');
+    const d = numero(f.dias), fijos = leerGastos(); if (!fijos.length) return avisar('Poné por lo menos un gasto del mes.');
+    if (!(d >= 1 && d <= 31)) return avisar('Los días van de 1 a 31.');
     if (numero(f.debito) + numero(f.imp) >= 100 || numero(f.transferencia) + numero(f.imp) >= 100) return avisar('Los porcentajes suman demasiado. Revisalos.');
-    poner('config', 'gastos', {fijos: leerGastos(), dias: d, com: {debito: numero(f.debito), transferencia: numero(f.transferencia)}, imp: numero(f.imp)}); cerrar(); avisar('Gastos guardados.');
+    poner('config', 'gastos', {fijos, dias: d, com: {debito: numero(f.debito), transferencia: numero(f.transferencia)}, imp: numero(f.imp), fact: Math.max(0, numero(f.fact)), meses: +f.meses}); cerrar(); avisar('Gastos guardados.');
   });
   verGastoDia();
+}
+let pidioGastos = ''; // una vez por persona que entra: sin los gastos no hay ganancia para mostrar
+function pedirGastos() {
+  if (vista !== 'control' || gastos() || !S.config.length || pidioGastos === yo().id) return;
+  pidioGastos = yo().id; abrirGastos(true);
 }
 const leerGastos = () => [...document.querySelectorAll('.gasto')].map(x => ({n: x.querySelector('.gn').value.trim() || 'Gasto', v: numero(x.querySelector('.gv').value)})).filter(x => x.v > 0);
 function verGastoDia() { const t = suma(leerGastos(), f => f.v), d = numero($('gdias').value); $('gdia').textContent = t && d ? `Son ${pesos(t)} por mes. A cada día que abrís le tocan ${pesos(t / d)}.` : ''; }
@@ -1324,7 +1347,7 @@ function pintar(v) {
   document.querySelectorAll('nav button').forEach(b => { b.hidden = !b.dataset.r.includes(yo()?.rol); b.dataset.v === (v === 'inicio' ? 'vender' : v) ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); });
   document.querySelector('nav').hidden = $('tope').hidden = !yo(); document.body.classList.toggle('conmenu', !!yo());
   $('neg').textContent = negocio(); $('quien').textContent = yo()?.nom || ''; $('bajustes').hidden = !controlo();
-  PINTAR[v](); scrollTo(0, 0);
+  PINTAR[v](); scrollTo(0, 0); pedirGastos();
   if (v === 'vender' && matchMedia('(pointer:fine)').matches) $('buscar').focus(); // en PC, listo para un lector USB
 }
 function arrancar() {
@@ -1407,7 +1430,7 @@ const A = {
     abrir(`<div class="in"><h2>Códigos para probar</h2><p class="sv">Abrí esta pantalla en la compu y apuntale con el celular. También podés escanear cualquier producto que tengas en casa.</p>
     <div class="codigos">${S.prods.filter(p => /^\d{13}$/.test(p.cod)).map(p => `<div>${dibujo(p.cod)}${esc(p.nom)}</div>`).join('')}</div><button class="pri" data-a="cerrar">Cerrar</button></div>`);
   },
-  masivo() { masivo(); }, detalle, gastos: abrirGastos, ganancias,
+  masivo() { masivo(); }, detalle, gastos() { abrirGastos(); }, ganancias,
   rubVenta(v) { rubVenta = v; pintarGrilla(); },
   otroGasto() { $('gastosl').insertAdjacentHTML('beforeend', filaGasto()); $('gastosl').lastElementChild.querySelector('input').focus(); },
   encabezado() { navigator.clipboard.writeText('Código\tProducto\tRubro\tCosto\tPrecio\tStock\tMínimo').then(() => avisar('Encabezado copiado. Pegalo en la primera fila de tu planilla.'), () => avisar('No se pudo copiar.')); },
