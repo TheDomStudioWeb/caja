@@ -1,7 +1,7 @@
 // Conexión de DOMino Caja con Firebase. Se compila a nube.js con: npm run armar
 import {initializeApp} from 'firebase/app';
 import {initializeAuth, indexedDBLocalPersistence, browserLocalPersistence, browserPopupRedirectResolver, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signInWithCredential, signInAnonymously, signOut, connectAuthEmulator} from 'firebase/auth';
-import {initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, query, where, orderBy, limit, onSnapshot, getDoc, getDocFromCache, getDocs, setDoc, deleteDoc, writeBatch, increment, serverTimestamp, Timestamp, waitForPendingWrites, connectFirestoreEmulator} from 'firebase/firestore';
+import {initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, query, where, orderBy, limit, onSnapshot, getDoc, getDocFromCache, getDocFromServer, getDocs, setDoc, deleteDoc, writeBatch, increment, serverTimestamp, Timestamp, waitForPendingWrites, connectFirestoreEmulator} from 'firebase/firestore';
 
 const app = initializeApp({
   apiKey: 'AIzaSyATCl2vzJ1ZYLmnO3LuF8KPitbM5Wihwlo', authDomain: 'domino-caja.firebaseapp.com', projectId: 'domino-caja',
@@ -18,7 +18,7 @@ const vinculo = () => { try { return JSON.parse(localStorage.getItem(VINCULO)); 
 const conTope = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(no, ms, {code: 'tiempo'}))]);
 
 window.Nube = {
-  negocio: '', rol: '', cuenta: '', equipos: [], fotos: {}, bajas: [], alSalir() {},
+  negocio: '', rol: '', cuenta: '', equipos: [], fotos: {}, bajas: [], mando: null, alSalir() {},
   ref(c, i) { return i ? doc(db, 'negocios', this.negocio, c, i) : collection(db, 'negocios', this.negocio, c); },
 
   // Devuelve true si este equipo ya tiene un negocio
@@ -72,7 +72,12 @@ window.Nube = {
       setTimeout(() => hay && listo(), 2500); setTimeout(listo, 12000);
     }));
     const docs = s => s.docs.map(d => ({...d.data(), id: d.id}));
-    for (const c of ['prods', 'clis', 'cajas', 'users']) oir(this.ref(c), s => poner(c, docs(s)));
+    for (const c of ['prods', 'clis', 'cajas']) oir(this.ref(c), s => poner(c, docs(s)));
+    // Un equipo de caja no baja las claves de quienes controlan: solo sus nombres, para poder pedirles permiso
+    oir(caja ? query(this.ref('users'), where('rol', '==', 'cajero')) : this.ref('users'), s => { poner('users', docs(s)); this.anotarMando(); });
+    this.mando = null; this.viejas = false;
+    if (caja) this.bajas.push(onSnapshot(this.ref('config', 'mando'), s => this.mando = s.data()?.us || [], e => { this.viejas = e.code === 'permission-denied'; }));
+    else oir(this.ref('config', 'mando'), s => { if (s.metadata.fromCache && !s.exists()) return; this.mando = s.data()?.us || []; this.anotarMando(); }, true);
     oir(query(this.ref('movs'), where('fecha', '>', new Date().setHours(0, 0, 0, 0) - DIAS * 864e5)), s => poner('movs', docs(s)));
     oir(query(this.ref('cierres'), orderBy('fecha', 'desc'), limit(30)), s => poner('cierres', docs(s)));
     // con las reglas viejas en Firebase no hay pedidos, pero la caja anda igual
@@ -87,6 +92,34 @@ window.Nube = {
     if (this.rol === 'dueno') oir(this.ref('equipos'), s => { this.equipos = docs(s).sort((a, b) => a.fecha - b.fecha); this.a.alCambiar('equipos'); });
     else oir(this.ref('equipos', auth.currentUser.uid), s => { if (!s.exists() && !s.metadata.fromCache) this.afuera(); });
     return Promise.all(espera);
+  },
+  // Quienes controlan, sin sus claves. Se actualiza solo desde un equipo que controla.
+  anotarMando() {
+    if (this.rol === 'caja' || !this.mando) return;
+    const us = this.a.datos.users.filter(u => u.rol === 'control' && u.activo !== false && u.clave && !u.demo).map(u => ({id: u.id, nom: u.nom, sal: u.sal})).sort((a, b) => a.id < b.id ? -1 : 1);
+    const t = l => JSON.stringify(l.map(u => [u.id, u.nom, u.sal]));
+    if (!us.length || t(us) === t(this.mando)) return;
+    this.mando = us; setDoc(this.ref('config', 'mando'), {us}).catch(e => console.error('mando', e.code));
+  },
+  // Prueba la clave de quien controla contra la base. Devuelve si está bien; el permiso dura 5 minutos.
+  async autorizar(quien, pin, cifrar) {
+    if (this.viejas) try { // con las reglas viejas en Firebase, como antes
+      const l = await conTope(getDocs(query(this.ref('users'), where('rol', '==', 'control'))), 10000);
+      for (const d of l.docs) { const u = d.data(); if (u.activo !== false && await cifrar(pin, u.sal) === u.clave) return true; }
+      return false;
+    } catch (e) { // las reglas se cambiaron con la caja abierta
+      if (e.code !== 'permission-denied') throw e;
+      this.mando = (await conTope(getDocFromServer(this.ref('config', 'mando')), 10000)).data()?.us || []; this.viejas = false;
+    }
+    quien ||= this.mando?.[0]?.id;
+    const u = this.mando?.find(x => x.id === quien); if (!u) throw {code: 'falta'};
+    const r = this.ref('permisos', auth.currentUser.uid), h = await cifrar(pin, u.sal), x = (await conTope(getDocFromServer(r), 10000)).data();
+    const n = !x || Date.now() - x.t.toMillis() > 12 * 36e5 ? 1 : x.n + 1;
+    if (n > 5) throw {code: 'tope'};
+    await conTope(setDoc(r, {u: quien, h, t: serverTimestamp(), n}), 10000);
+    // la base solo deja borrar la cuenta de intentos si la clave estaba bien
+    try { await conTope(setDoc(r, {u: quien, h, t: serverTimestamp(), n: 0}), 10000); return true; }
+    catch (e) { if (e.code === 'permission-denied') return false; throw e; }
   },
   // El dueño quitó este equipo
   afuera() {
@@ -119,15 +152,18 @@ window.Nube = {
   async varios(l, avance) {
     l = l.filter(([c, i]) => c + i !== 'configplan');
     for (let k = 0; k < l.length; k += 200) {
-      const b = writeBatch(db), stock = {}, fiado = {}, puntos = {}, tanda = l.slice(k, k + 200);
+      const b = writeBatch(db), stock = {}, fiado = {}, puntos = {}, tanda = l.slice(k, k + 200); let deFiado = '';
       for (const [c, i, x] of tanda) {
         const anula = c === 'movs' && x?.anulada && this.a.datos.movs.some(m => m.id === i);
         if (c === 'movs') { const antes = this.a.datos.movs.find(m => m.id === i); this.efecto(antes, -1, stock, fiado, puntos); this.efecto(x, 1, stock, fiado, puntos); }
+        if (c === 'movs' && x && x.cli && (x.t === 'cobro' || x.medio === 'fiado')) deFiado = i;
+        const ya = this.rol === 'caja' && c === 'prods' && x && this.a.datos.prods.find(p => p.id === i);
+        if (ya) { const d = Object.fromEntries(Object.entries(x).filter(([y, v]) => JSON.stringify(v) !== JSON.stringify(ya[y]))); if (Object.keys(d).length) b.update(this.ref(c, i), d); continue; } // solo lo que cambió
         anula ? b.update(this.ref(c, i), {anulada: true}) : x ? b.set(this.ref(c, i), x) : b.delete(this.ref(c, i));
       }
       for (const [n, o] of [['stock', stock], ['fiado', fiado]]) {
         const d = Object.fromEntries(Object.entries(o).filter(([, q]) => q).map(([i, q]) => [i, increment(q)]));
-        if (Object.keys(d).length) b.set(this.ref('saldos', n), {d}, {merge: true});
+        if (Object.keys(d).length) b.set(this.ref('saldos', n), {d, ...(n === 'fiado' && deFiado && {m: deFiado})}, {merge: true}); // «m»: qué movimiento lo explica
       }
       const dp = {};
       for (const [c, o] of Object.entries(puntos)) for (const [g, ms] of Object.entries(o)) for (const [m, q] of Object.entries(ms)) if (q) ((dp[c] ||= {})[g] ||= {})[m] = increment(q);

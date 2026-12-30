@@ -1135,9 +1135,17 @@ async function claveBien(u, pin) {
 }
 const campoClave = (n = 'clave', extra = '') => `<input name="${n}" class="clave num" type="password" inputmode="numeric" pattern="\\d{4}" maxlength="4" autocomplete="off" ${extra}>`;
 function pedirControl(para, fn) {
-  abrir(`<form><h2>Clave de control</h2><p class="sv">${para} hace falta la clave de quien controla.</p><label>Clave de 4 números${campoClave('clave', 'required autofocus')}</label>
+  const varios = NUBE && NUBE.mando?.length > 1 ? NUBE.mando : null;
+  abrir(`<form><h2>Clave de control</h2><p class="sv">${para} hace falta la clave de quien controla.</p>${varios ? `<label>¿Quién autoriza?<select name="quien">${varios.map(u => `<option value="${esc(u.id)}">${esc(u.nom)}</option>`).join('')}</select></label>` : ''}<label>Clave de 4 números${campoClave('clave', 'required autofocus')}</label>
   <div class="botones"><button type="button" class="sec" data-a="cerrar">Cancelar</button><button class="pri">Autorizar</button></div></form>`,
   async (f, form) => {
+    if (NUBE?.rol === 'caja') {
+      const b = form.querySelector('.pri'); if (b.disabled) return; b.disabled = true;
+      try { if (await NUBE.autorizar(f.quien || NUBE.mando?.[0]?.id, f.clave, cifrar)) { cerrar(); return fn(); } form.reset(); avisar('Esa clave no es de control.'); }
+      catch (e) { console.error('autorizar', e.code); avisar(e.code === 'tope' ? 'Hubo 5 claves mal en este equipo. Hacelo desde el equipo que controla, o probá en 12 horas.' : e.code === 'falta' ? 'Abrí una vez la caja en el equipo que controla y probá de nuevo.' : 'Para autorizar hace falta internet. Revisá la conexión.'); }
+      finally { b.disabled = false; }
+      return;
+    }
     for (const u of S.users.filter(u => u.rol === 'control' && u.activo !== false)) if (await cifrar(f.clave, u.sal) === u.clave) { fallos = 0; cerrar(); return fn(); }
     form.reset(); await claveBien(null, ''); avisar('Esa clave no es de control.');
   });
