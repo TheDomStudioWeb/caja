@@ -20,7 +20,7 @@ Desarrollado por The DOM Studio Web · WhatsApp 261-3431216 · thedomstudioweb@g
 La clave `apiKey` de Firebase identifica al proyecto y es pública por diseño: los datos los protegen las reglas.
 
 ## Pruebas de las reglas
-Con el emulador de Firestore corriendo en el puerto 8080: `npm run reglas`. Las cuentas de los pedidos: `npm run cuentas`.
+Con el emulador de Firestore corriendo en el puerto 8080: `npm run reglas`. Las cuentas de los pedidos: `npm run cuentas`. Los topes de los mails: `npm run correo`.
 
 ## Datos de terceros
 `catalogo/`: Open Food Facts, Open Beauty Facts y Open Products Facts, licencia ODbL. `precios/`: Precios Claros (SEPA), CC BY 4.0; detalle en `precios/LICENCIA.txt`. Se renuevan solos cada 28 a 35 días con `.github/workflows/precios.yml`, que corre los lunes; también a mano desde Actions, «Renovar precios», «Run workflow». Si los datos vienen viejos o raros, no cambia nada. Pasados 60 días sin renovar, la app deja de mostrar el precio. Foto del acceso: Gustavo Fring, Pexels.

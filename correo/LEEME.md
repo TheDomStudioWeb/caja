@@ -2,6 +2,8 @@
 
 `Codigo.gs` manda el ticket en PDF al cliente y el pedido al proveedor desde una cuenta de Gmail. El proveedor le contesta directo al mail del comercio. Un Gmail común deja 100 destinatarios por día, sumando todos los comercios y cualquier otra app que mande desde la misma cuenta.
 
+Topes por día, arriba en `Codigo.gs`: 5 por comercio en prueba, 25 con plan pago, 20 entre todas las pruebas, 3 a una misma dirección, y se dejan siempre 50 libres para las otras apps. Con la prueba vencida no manda. Los tickets a clientes están apagados con `TICKETS`.
+
 Los mails salen desde la dirección que dice `DESDE`. El proyecto puede estar en otra cuenta: se comparte con la de `DESDE` como **Editor** y los pasos 3 y 4 se hacen entrando con ella, en una ventana de incógnito. Si lo implementa otra cuenta, no manda nada.
 
 1. Entrar a https://script.google.com con la cuenta del script y tocar **Nuevo proyecto**. Conviene uno aparte, sin mezclarlo con el de otra app.
