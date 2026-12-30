@@ -38,15 +38,80 @@ await no('cambiarse el rol', updateDoc(doc(caja, N + 'equipos/cel1'), {rol: 'con
 for (const [t, d] of [['intruso', intruso], ['otra cuenta', otro], ['sin entrar', nadie]]) {
   await no(t + ' lee', getDocs(collection(d, N + 'movs'))); await no(t + ' escribe', setDoc(doc(d, N + 'prods/p'), {nom: 'x'})); await no(t + ' vende', setDoc(doc(d, N + 'movs/z'), venta()));
 }
-await va('caja vende', (() => { const b = writeBatch(caja); b.set(doc(caja, N + 'movs/v1'), venta()); b.set(doc(caja, N + 'saldos/stock'), {d: {p1: increment(2)}}, {merge: true}); b.set(doc(caja, N + 'saldos/fiado'), {d: {c1: increment(2)}}, {merge: true}); return b.commit(); })());
+await va('caja vende', (() => { const b = writeBatch(caja); b.set(doc(caja, N + 'movs/v1'), venta()); b.set(doc(caja, N + 'saldos/stock'), {d: {p1: increment(2)}}, {merge: true}); return b.commit(); })());
 await va('caja lee ventas del mes', getDocs(query(collection(caja, N + 'movs'), where('fecha', '>', 1))));
 await no('caja cambia el importe', updateDoc(doc(caja, N + 'movs/v1'), {total: 1}));
 await no('caja borra una venta', deleteDoc(doc(caja, N + 'movs/v1')));
-await va('anular', updateDoc(doc(caja, N + 'movs/v1'), {anulada: true}));
+await no('caja anula sin clave', updateDoc(doc(caja, N + 'movs/v1'), {anulada: true}));
+await va('anular', updateDoc(doc(ctl, N + 'movs/v1'), {anulada: true}));
 await no('anular dos veces', updateDoc(doc(ctl, N + 'movs/v1'), {anulada: true}));
 await no('desanular', updateDoc(doc(ctl, N + 'movs/v1'), {anulada: false}));
 await no('caja cambia usuarios', setDoc(doc(caja, N + 'users/u'), {nom: 'x'}));
-await va('caja lee usuarios', getDocs(collection(caja, N + 'users')));
+await env.withSecurityRulesDisabled(async c => { const f = c.firestore(); await setDoc(doc(f, N + 'users/jefa'), {nom: 'Jefa', rol: 'control', sal: 's', clave: 'bien'}); await setDoc(doc(f, N + 'users/ex'), {nom: 'Ex', rol: 'control', sal: 's', clave: 'vieja', activo: false}); await setDoc(doc(f, N + 'users/caro'), {nom: 'Caro', rol: 'cajero', sal: 's', clave: 'x'}); });
+await va('caja lee a quienes cobran', getDocs(query(collection(caja, N + 'users'), where('rol', '==', 'cajero'))));
+await no('caja lee a todos', getDocs(collection(caja, N + 'users')));
+await no('caja lee la clave de quien controla', getDoc(doc(caja, N + 'users/jefa')));
+await no('caja busca a quienes controlan', getDocs(query(collection(caja, N + 'users'), where('rol', '==', 'control'))));
+await no('caja cambia quiénes autorizan', setDoc(doc(caja, N + 'config/mando'), {us: []}));
+
+// Fiado: solo con el movimiento que lo explica
+const fiar = (db, id, x, q, m = id, cli = 'c1') => { const b = writeBatch(db); if (x) b.set(doc(db, N + 'movs/' + id), venta({cli, medio: 'fiado', ...x})); b.set(doc(db, N + 'saldos/fiado'), {d: {[cli]: increment(q)}, ...(m && {m})}, {merge: true}); return b.commit(); };
+await va('fiar la primera vez', fiar(caja, 'f1', {total: 1500.5}, 1500.5));
+await va('fiar de nuevo', fiar(caja, 'f2', {total: 0.1}, 0.1));
+await va('fiar a otro', fiar(caja, 'f3', {total: 900}, 900, 'f3', 'c2'));
+await no('fiar por otro importe', fiar(caja, 'f4', {total: 100}, 1));
+await no('bajar la deuda sin pago', fiar(caja, '', null, -900, ''));
+await no('bajar la deuda con un movimiento viejo', fiar(caja, '', null, -1500.5, 'f1'));
+await no('bajar la deuda con uno que no existe', fiar(caja, '', null, -900, 'nada'));
+await no('pago negativo o venta negativa', fiar(caja, 'f5', {total: -900}, -900));
+await no('pago con fecha escondida', fiar(caja, 'f6', {t: 'cobro', total: 900, fecha: 1}, -900));
+await no('venta en efectivo que mueve fiado', fiar(caja, 'f7', {total: 5, medio: 'efectivo'}, 5));
+await no('pago de uno que baja a otro', (() => { const b = writeBatch(caja); b.set(doc(caja, N + 'movs/f8'), venta({t: 'cobro', cli: 'c1', total: 900})); b.set(doc(caja, N + 'saldos/fiado'), {d: {c2: increment(-900)}, m: 'f8'}, {merge: true}); return b.commit(); })());
+await no('poner el fiado en cero', setDoc(doc(caja, N + 'saldos/fiado'), {d: {c1: 0}}));
+await no('borrar el fiado', deleteDoc(doc(caja, N + 'saldos/fiado')));
+await va('registrar un pago', fiar(caja, 'k1', {t: 'cobro', total: 500.25, medio: 'efectivo'}, -500.25));
+await va('el dueño corrige sin explicar', fiar(ana, '', null, 1, ''));
+await no('caja da de alta con deuda', setDoc(doc(caja, N + 'clis/n1'), {nom: 'N', ini: -5000}));
+await va('caja da de alta', setDoc(doc(caja, N + 'clis/n1'), {nom: 'N', ini: 0}));
+await va('caja cambia el teléfono', updateDoc(doc(caja, N + 'clis/n1'), {tel: '261'}));
+await no('caja cambia la deuda inicial', updateDoc(doc(caja, N + 'clis/n1'), {ini: -100}));
+await no('caja borra un cliente', deleteDoc(doc(caja, N + 'clis/n1')));
+
+// Productos
+await env.withSecurityRulesDisabled(async c => { const f = c.firestore(); await setDoc(doc(f, N + 'prods/a1'), {nom: 'A', precio: 100, cod: '779'}); await setDoc(doc(f, N + 'prods/a2'), {nom: 'B', precio: 100}); });
+await no('caja cambia un precio', updateDoc(doc(caja, N + 'prods/a1'), {precio: 1}));
+await no('caja cambia un código', updateDoc(doc(caja, N + 'prods/a1'), {cod: '1'}));
+await va('caja pone el código que faltaba', updateDoc(doc(caja, N + 'prods/a2'), {cod: '780'}));
+await no('caja pone código y precio juntos', updateDoc(doc(caja, N + 'prods/a2'), {cod: '781', precio: 1}));
+await va('control cambia un precio', updateDoc(doc(ctl, N + 'prods/a1'), {precio: 120}));
+
+// Clave de quien controla en un equipo de caja
+const P = N + 'permisos/cel1', pide = (h, k, x = {}, db = caja, p = P) => setDoc(doc(db, p), {u: 'jefa', h, t: serverTimestamp(), n: k, ...x});
+await no('intruso pide permiso', pide('bien', 1, {}, intruso, N + 'permisos/x'));
+await no('pedir a nombre de otro equipo', pide('bien', 1, {}, caja, N + 'permisos/cel2'));
+await no('arrancar con la cuenta en cero', pide('mal', 0));
+await no('inventar la hora', pide('bien', 1, {t: vence(600)}));
+await va('primer intento, mal', pide('mal', 1));
+await no('borrar la cuenta sin acertar', pide('mal', 0));
+await no('repetir sin sumar', pide('bien', 1));
+await no('borrar el propio registro', deleteDoc(doc(caja, P)));
+await no('con clave mal cambia un precio', updateDoc(doc(caja, N + 'prods/a1'), {precio: 1}));
+await no('acertar y usarla en la misma tanda', (() => { const b = writeBatch(caja); b.set(doc(caja, P), {u: 'jefa', h: 'bien', t: serverTimestamp(), n: 2}); b.update(doc(caja, N + 'prods/a1'), {precio: 1}); return b.commit(); })());
+await va('segundo intento, bien', pide('bien', 2));
+await va('con la clave bien, la cuenta vuelve a cero', pide('bien', 0));
+await va('autorizada cambia un precio', updateDoc(doc(caja, N + 'prods/a1'), {precio: 130}));
+await va('autorizada anula un fiado', (() => { const b = writeBatch(caja); b.update(doc(caja, N + 'movs/f3'), {anulada: true}); b.set(doc(caja, N + 'saldos/fiado'), {d: {c2: increment(-900)}, m: 'f3'}, {merge: true}); return b.commit(); })());
+await no('autorizada sigue sin leer gastos', getDoc(doc(caja, N + 'config/gastos')));
+await no('usa a alguien que ya no controla', (async () => { await pide('vieja', 1, {u: 'ex'}); await updateDoc(doc(caja, N + 'prods/a1'), {precio: 1}); })());
+await no('usa la clave de un cajero', (async () => { await pide('x', 2, {u: 'caro'}); await updateDoc(doc(caja, N + 'prods/a1'), {precio: 1}); })());
+for (let k = 3; k <= 5; k++) await va('intento ' + k, pide('mal' + k, k));
+await no('sexto intento', pide('bien', 6));
+await no('volver a uno antes de 12 horas', pide('bien', 1));
+await env.withSecurityRulesDisabled(c => setDoc(doc(c.firestore(), P), {u: 'jefa', h: 'bien', n: 1, t: vence(-6)}));
+await no('permiso de hace 6 minutos', updateDoc(doc(caja, N + 'prods/a1'), {precio: 1}));
+await env.withSecurityRulesDisabled(c => setDoc(doc(c.firestore(), P), {u: 'jefa', h: 'mal', n: 5, t: vence(-721)}));
+await va('a las 12 horas puede probar de nuevo', pide('bien', 1));
+await va('el dueño destraba un equipo', deleteDoc(doc(ana, P)));
 await no('caja lee gastos', getDoc(doc(caja, N + 'config/gastos')));
 await va('caja lee el nombre', getDoc(doc(caja, N + 'config/negocio')));
 await no('caja crea códigos', setDoc(doc(caja, 'codigos/HACKHACK'), {n: 'ana', rol: 'control', vence: vence(20)}));
