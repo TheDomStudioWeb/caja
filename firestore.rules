@@ -44,6 +44,18 @@ service cloud.firestore {
         return request.time < g.desde + duration.value(32, 'd') || ('hasta' in g && request.time < g.hasta);
       }
 
+      // Permiso para hacer en un equipo de caja algo de quien controla: hay que probar su clave.
+      // Cada intento queda contado: con 5 mal, ese equipo espera 12 horas. Si está bien, dura 5 minutos.
+      function permiso() { return /databases/$(db)/documents/negocios/$(n)/permisos/$(request.auth.uid); }
+      function claveBien(p) {
+        let u = get(/databases/$(db)/documents/negocios/$(n)/users/$(p.u)).data;
+        return u.rol == 'control' && u.get('activo', true) != false && u.clave == p.h;
+      }
+      function autorizado() {
+        return miembro() && exists(permiso()) && get(permiso()).data.n <= 5
+          && request.time < get(permiso()).data.t + duration.value(5, 'm') && claveBien(get(permiso()).data);
+      }
+
       allow get: if miembro();
       allow create: if dueno() && request.resource.data.keys().hasOnly(['desde']) && request.resource.data.desde == request.time;
 
@@ -64,7 +76,8 @@ service cloud.firestore {
           && request.resource.data.total is number
           && (request.resource.data.t != 'venta' || vigente());
         // Una venta no se edita: solo se puede anular, y una sola vez
-        allow update: if miembro()
+        // y desde un equipo de caja hace falta la clave de quien controla
+        allow update: if (manda() || autorizado())
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['anulada'])
           && request.resource.data.anulada == true && !(resource.data.get('anulada', false));
         allow delete: if manda();
@@ -78,13 +91,29 @@ service cloud.firestore {
         allow create: if miembro() && request.resource.data.t is string && request.resource.data.t.size() < 200000;
         allow delete: if manda();
       }
+      // La caja ve a quienes cobran. Las claves de quienes controlan no salen de sus equipos.
       match /users/{x} {
-        allow read: if miembro();
+        allow read: if manda() || (miembro() && resource.data.rol == 'cajero');
+        allow get: if autorizado() && get(permiso()).data.u == x;
         allow write: if manda();
+      }
+      match /permisos/{u} {
+        function p() { return request.resource.data; }
+        allow read: if manda() || (miembro() && request.auth.uid == u);
+        allow delete: if manda();
+        allow create: if miembro() && request.auth.uid == u && bien() && p().n == 1;
+        allow update: if miembro() && request.auth.uid == u && bien()
+          && ( (p().n == resource.data.n + 1 && p().n <= 5)
+            || (p().n == 1 && request.time > resource.data.t + duration.value(12, 'h'))
+            || (p().n == 0 && p().u == resource.data.u && p().h == resource.data.h && claveBien(resource.data)) );
+        function bien() {
+          return p().keys().hasOnly(['u', 'h', 't', 'n']) && p().u is string && p().h is string && p().h.size() < 100
+            && p().t == request.time && p().n is int;
+        }
       }
       match /config/{x} {
         allow read: if manda();
-        allow get: if x in ['negocio', 'club'] && miembro();
+        allow get: if x in ['negocio', 'club', 'mando'] && miembro();
         allow write: if manda();
       }
       match /provs/{x} {
@@ -98,9 +127,48 @@ service cloud.firestore {
         allow update: if manda() || (miembro() && resource.data.estado == 'enviado' && request.resource.data.estado == 'recibido'
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['estado', 'llego', 'recibio', 'fechaRec']));
       }
-      match /{col}/{x} {
-        allow read, create, update: if col in ['prods', 'clis', 'cajas', 'saldos'] && miembro();
-        allow delete: if col in ['prods', 'clis', 'cajas', 'saldos'] && manda();
+      // La caja suma productos nuevos y le pone el código a uno que no tenía. Cambiar precios es de quien controla.
+      match /prods/{x} {
+        allow read, create: if miembro();
+        allow update: if manda() || autorizado() || (miembro() && resource.data.get('cod', '') == ''
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['cod']));
+        allow delete: if manda();
+      }
+      // «ini» es la deuda con la que arranca un cliente
+      match /clis/{x} {
+        allow read: if miembro();
+        allow create: if manda() || (miembro() && request.resource.data.get('ini', 0) == 0);
+        allow update: if manda() || (miembro() && request.resource.data.get('ini', 0) == resource.data.get('ini', 0));
+        allow delete: if manda();
+      }
+      match /cajas/{x} {
+        allow read, create, update: if miembro();
+        allow delete: if manda();
+      }
+      match /saldos/{x} {
+        // El fiado solo se mueve junto con la venta o el pago que lo explica, y por ese importe
+        function mov() { return /databases/$(db)/documents/negocios/$(n)/movs/$(request.resource.data.m); }
+        function antes() { return resource == null ? {} : resource.data.get('d', {}); }
+        function cuenta(v) {
+          let signo = v.t == 'cobro' ? -1 : 1;
+          let vuelta = exists(mov()) ? -1 : 1;
+          let d = request.resource.data.d;
+          return (v.t == 'cobro' || (v.t == 'venta' && v.medio == 'fiado'))
+            && v.total is number && v.total >= 0
+            && v.fecha is number && v.fecha > request.time.toMillis() - 2592000000 && v.fecha < request.time.toMillis() + 86400000
+            && d.diff(antes()).affectedKeys().hasOnly([v.cli])
+            && d.get(v.cli, 0) == antes().get(v.cli, 0) + signo * vuelta * v.total;
+        }
+        // Una venta nueva suma; una que se anula en este mismo momento resta
+        function explicado() {
+          return request.resource.data.keys().hasOnly(['d', 'm']) && request.resource.data.m is string
+            && existsAfter(mov())
+            && (exists(mov()) ? (!get(mov()).data.get('anulada', false) && getAfter(mov()).data.get('anulada', false)) : true)
+            && cuenta(getAfter(mov()).data);
+        }
+        allow read: if miembro();
+        allow create, update: if manda() || (miembro() && (x in ['stock', 'puntos'] || (x == 'fiado' && explicado())));
+        allow delete: if manda();
       }
     }
   }
